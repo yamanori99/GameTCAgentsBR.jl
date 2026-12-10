@@ -3,6 +3,8 @@ name: JETLS
 # JETLS supports Julia 1.12.2 through 1.14. The 1.14-pre job is
 # continue-on-error. The local script uses three --root values, so CI
 # runs the script instead of one `jetls check --root=.`.
+# JETLS is pinned to a release tag (`rev` in the Install step below), not
+# the moving `release` branch. Bump it by changing that tag.
 on:
   push:
     branches:
@@ -56,7 +58,7 @@ jobs:
           fi
           julia --startup-file=no -e '
             using Pkg
-            Pkg.Apps.add(; url="https://github.com/aviatesk/JETLS.jl", rev="release")
+            Pkg.Apps.add(; url="https://github.com/aviatesk/JETLS.jl", rev="2026-12-09")
           '
       - name: Run jetls check
         run: ./.github/jetls-check.sh --progress=none
