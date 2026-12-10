@@ -1,0 +1,34 @@
+name: Forbidden terms
+
+# Fails when a tracked file, a tracked path, or the pull request title or
+# body has a word listed (as a SHA-256 hash) in .github/forbidden-terms.sha256.
+# See .github/forbidden-terms.py. `edited` re-runs it when the PR text changes.
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
+
+permissions:
+  contents: read
+
+jobs:
+  terms:
+    name: Forbidden terms - ubuntu-latest - x64
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check tracked files, paths, and PR text
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python3 -I .github/forbidden-terms.py

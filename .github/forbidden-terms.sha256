@@ -1,0 +1,8 @@
+# Words that must not appear in this repository: in a tracked file, a tracked
+# path, or a pull request title or body. One `<sha256>  <label>` per line.
+# The hash is of the lowercase word; get the line with
+#   python3 .github/forbidden-terms.py --hash WORD
+# Delete a line to allow that word here. Checked by .github/forbidden-terms.py.
+38a0963a6364b09ad867aa9a66c6d009673c21e182015461da236ec361877f77  term-1
+276821a8766d95eb2b30b761025b51d21d39c943a68397146c4eaeeda428940a  term-2
+f326cf6641848af64e6df2a901a60d5caff583d825144b9fa709ba30118dbab2  term-3
