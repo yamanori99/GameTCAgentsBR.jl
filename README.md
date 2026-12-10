@@ -60,6 +60,8 @@ Run the following in the REPL. Run each code block in a new Julia session.
 
 See `demo/run.jl` for concrete parameter settings.
 One trial can count more than one strategy.
+Memory is read at the fixed stopping step; whether the population has stopped changing is not tested.
+Rules that assign each trial to one end state are in the analysis repository GameTCAgentsBRAnalysis-dev, not in this package.
 
 ```julia
 using GameTCAgentsBR
@@ -408,35 +410,6 @@ for sample in path
     println(sample.step, " ", sample.group_a_against_group_b)
 end
 ```
-
-## How end states are counted
-
-The model does not classify end states.
-`count_final_strategies(memory, config)` (`src/analysis.jl`) reads each agent's memory at the stopping step and returns, for each strategy, the number of memory slots that hold it.
-It returns four vectors, named `<observer>_remembers_<actor>_slot_count`: `a_remembers_a`, `a_remembers_b`, `b_remembers_a`, and `b_remembers_b`.
-Group A is the first `group_a_size` agents.
-Empty slots and the common memory are not counted.
-
-### `counts` mode in `demo/run.jl`
-
-`counts` calls `run_batch` (`src/batch.jl`).
-For each trial and each of the four memories, `run_batch` adds 1 to `<observer>_remembers_<actor>_trial_count[i]` when strategy `i` holds at least one slot at the stopping step.
-So one trial can add to more than one strategy, and a row can sum to more than the number of trials.
-The demo prints all four rows as a percentage of trials.
-It reads memory at a fixed stopping step (5,000 steps in the demo cases, `--steps N` to change).
-It does not test whether the population has stopped changing.
-
-### Comparison with the O'Connor (2017) code
-
-The author's Java code for O'Connor (2017) counts, after 4,000 steps, the trials in which the minority's (Group A's) memory of the majority (Group B) holds each strategy at least once.
-That is the same rule as the `A remembers B strategies` row of `counts` (`a_remembers_b_trial_count`).
-The differences are these:
-
-- The Java code reports only that row. `counts` also reports the other three memories.
-- The stopping step is 4,000 in the Java code and 5,000 in the demo cases.
-- The Java code has an in-group preference parameter (α). The demo does not. α can be added as a `StrategyOverride`.
-
-Rules that assign each trial to one end state (for example, requiring both groups' cross-group memories to hold a single strategy) are in the analysis repository GameTCAgentsBRAnalysis-dev, not in this package.
 
 ## Tests
 
