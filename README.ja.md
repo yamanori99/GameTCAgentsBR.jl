@@ -409,6 +409,35 @@ for sample in path
 end
 ```
 
+## 終端の数え方
+
+モデルは終端を分類しない。
+`count_final_strategies(memory, config)` (`src/analysis.jl`) は、停止ステップの各エージェントの記憶を読み、戦略ごとに、その戦略が入っている記憶のスロット数を返す。
+返すのは `<observer>_remembers_<actor>_slot_count` という名前の4つのベクトル (`a_remembers_a`、`a_remembers_b`、`b_remembers_a`、`b_remembers_b`) である。
+Group A は先頭の `group_a_size` 人である。
+空のスロットと共通の記憶は数えない。
+
+### `demo/run.jl` の `counts` モード
+
+`counts` は `run_batch` (`src/batch.jl`) を呼ぶ。
+`run_batch` は、試行ごと・4つの記憶ごとに、停止ステップで戦略 `i` が1スロット以上あれば `<observer>_remembers_<actor>_trial_count[i]` に1を足す。
+そのため、1試行が複数の戦略に数えられることがあり、1行の合計は試行数を超えうる。
+デモは4行すべてを試行数に対する割合で表示する。
+記憶は決まった停止ステップで読む (デモのケースでは5,000ステップ、`--steps N` で変更)。
+集団がもう変化しない状態に達したかどうかは調べない。
+
+### O'Connor (2017) のコードとの比較
+
+O'Connor (2017) の著者による Java のコードは、4,000ステップの後に、少数派 (Group A) が記憶する多数派 (Group B) の戦略に各戦略が1回でも入っている試行を数える。
+これは、`counts` の `A remembers B strategies` の行 (`a_remembers_b_trial_count`) と同じ数え方である。
+違いは次のとおりである。
+
+- Java のコードはこの行だけを出す。`counts` は残りの3つの記憶も出す。
+- 停止ステップは、Java のコードが4,000、デモのケースが5,000である。
+- Java のコードには内集団びいきのパラメータ (α) がある。デモにはない。α は `StrategyOverride` として足せる。
+
+各試行を1つの終端に割り当てる規則 (たとえば、両集団の対外集団の記憶がそれぞれ1つの戦略にそろうことを求める規則) は、このパッケージではなく、分析側のリポジトリ GameTCAgentsBRAnalysis-dev にある。
+
 ## テスト
 
 ```bash
