@@ -3,9 +3,9 @@
 # reading, best response by hand, pair selection, the two ends (r = 0 and r = 1), and seeds.
 # Known gaps are recorded as @test_broken.
 
-using GameTCAgentsBR: Agent, AgentPopulation, MemorySystem, determine_strategy,
-    match_agents, run_batch, run_simulation, _push_memory!, _record_observation!,
-    _derive_trial_seeds, OnePair, PairGame, SimConfig, NoOverride, StrategyOverride
+using GameTCAgentsBR: Agent, AgentPopulation, MemorySystem, NoOverride, OnePair,
+    PairGame, SimConfig, StrategyOverride, _derive_trial_seeds, _push_memory!,
+    _record_observation!, determine_strategy, match_agents, run_batch, run_simulation
 using Random: Xoshiro
 
 # Fixed strategies for the encounter, so memory contents are known exactly.
@@ -190,12 +190,12 @@ end
     rng = Xoshiro(99)
     draws = 20_000
     counts = zeros(Int, 3)
-    mem = audit_memory(cfg)
+    tie_mem = audit_memory(cfg)
     for (k, v) in enumerate([1, 1, 3])
-        mem.group_b_memories[1, k] = Int8(v)
+        tie_mem.group_b_memories[1, k] = Int8(v)
     end
     for _ in 1:draws
-        s, _, _ = determine_strategy(mem, agent, opp, cfg, payoffs, opt, rng)
+        s, _, _ = determine_strategy(tie_mem, agent, opp, cfg, payoffs, opt, rng)
         counts[Int(s)] += 1
     end
     @test counts[2] == 0
