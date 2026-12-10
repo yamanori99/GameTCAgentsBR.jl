@@ -60,6 +60,8 @@ Run the following in the REPL. Run each code block in a new Julia session.
 
 See `demo/run.jl` for concrete parameter settings.
 One trial can count more than one strategy.
+Memory is read at the fixed stopping step; whether the population has stopped changing is not tested.
+Rules that assign each trial to one end state are in the analysis repository GameTCAgentsBRAnalysis-dev, not in this package.
 
 ```julia
 using GameTCAgentsBR
