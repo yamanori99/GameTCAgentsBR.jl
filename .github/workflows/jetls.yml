@@ -28,7 +28,7 @@ jobs:
       matrix:
         include:
           - slot: "1.13"
-            version: "1.13"
+            version: "1.13.5"
             allow_fail: false
           - slot: "1.14-pre"
             version: "~1.14.0-0"
