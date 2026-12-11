@@ -48,19 +48,11 @@ julia --project=. -e 'using Pkg; Pkg.instantiate()'
 
 ## 基本的な使い方
 
-```bash
-cd GameTCAgentsBR.jl
-julia --project=.
-```
-
-REPL 上で以下を実行する。各コードブロックは、新しい Julia セッションで実行する。
+このディレクトリで `julia --project=.` として Julia を起動し、以下の各コードブロックをそれぞれ新しいセッションで実行する。
 
 ### 停止ステップの試行数
 
-`demo/run.jl` も具体的なパラメータ設定例が載っているので、参考にしてほしい。
-1試行が複数の戦略に数えられることがある。
-記憶は決まった停止ステップで読み、集団がもう変化しない状態に達したかどうかは調べない。
-各試行を1つの終端に割り当てる規則は、このパッケージではなく、分析側のリポジトリ GameTCAgentsBRAnalysis-dev にある。
+`run_batch` は `num_initializations` 回の試行を行い、戦略ごとに、停止ステップの記憶にその戦略が含まれていた試行の数を数える。
 
 ```julia
 using GameTCAgentsBR
@@ -97,6 +89,8 @@ println(results.b_remembers_b_trial_count)
 
 最後の出力は、上から、A が B へ出した戦略、B が A へ出した戦略、A間の戦略、B間の戦略。
 それぞれ `game.labels` の順（ここでは L, M, H）の試行数の `Vector{Int}` で出力される。
+1試行が複数の戦略に数えられることがあるため、各行の合計は `num_initializations` を超えることがある。
+記憶は決まった停止ステップで読み、集団がもう変化しない状態に達したかどうかは調べない。各試行を1つの終端に割り当てることも、このパッケージでは行わない。
 
 ### 1試行の軌跡を追跡する
 
@@ -176,7 +170,7 @@ game = PairGame(
 
 ## `demo/`
 
-`demo/run.jl` は、この利得でエージェント20、5000ステップ、seedなしである。
+`demo/run.jl` は、どのケースもエージェント20、5000ステップとし、ケースごとに固定の `random_seed` を設定している (`--seed N` で上書きできる)。
 
 `julia --project=demo demo/run.jl` を引数なしで実行すると、usage を stderr に出力して終了コード 2 で終了する。ケースとモードを渡す (例: `julia --project=demo demo/run.jl l45 counts`)。
 

@@ -49,19 +49,11 @@ julia --project=. -e 'using Pkg; Pkg.instantiate()'
 
 ## Basic use
 
-```bash
-cd GameTCAgentsBR.jl
-julia --project=.
-```
-
-Run the following in the REPL. Run each code block in a new Julia session.
+Start Julia in this directory with `julia --project=.` and run each code block below in a fresh session.
 
 ### Trial counts at the stopping step
 
-See `demo/run.jl` for concrete parameter settings.
-One trial can count more than one strategy.
-Memory is read at the fixed stopping step; whether the population has stopped changing is not tested.
-Rules that assign each trial to one end state are in the analysis repository GameTCAgentsBRAnalysis-dev, not in this package.
+`run_batch` runs `num_initializations` trials and, for each strategy, counts the trials in which it is in memory at the stopping step.
 
 ```julia
 using GameTCAgentsBR
@@ -98,6 +90,8 @@ println(results.b_remembers_b_trial_count)
 
 The output lists, from the top, strategies A played against B, strategies B played against A, strategies within A, and strategies within B.
 Each line is a `Vector{Int}` of trial counts in the order of `game.labels` (here L, M, H).
+One trial can count toward more than one strategy, so a line can sum to more than `num_initializations`.
+Memory is read at the fixed stopping step; whether the population has stopped changing is not tested, and this package does not assign each trial to one end state.
 
 ### Track one trial
 
@@ -176,7 +170,7 @@ game = PairGame(
 
 ## `demo/`
 
-`demo/run.jl` uses this payoff with 20 agents, 5000 steps, and no seed.
+`demo/run.jl` uses 20 agents and 5000 steps in every case, and a fixed `random_seed` per case (override with `--seed N`).
 
 `julia --project=demo demo/run.jl` with no arguments prints usage to stderr and exits with code 2. Pass a case and mode, for example `julia --project=demo demo/run.jl l45 counts`.
 
