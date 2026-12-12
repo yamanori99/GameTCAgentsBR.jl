@@ -58,7 +58,7 @@ jobs:
           fi
           julia --startup-file=no -e '
             using Pkg
-            Pkg.Apps.add(; url="https://github.com/aviatesk/JETLS.jl", rev="2026-12-09")
+            Pkg.Apps.add(; url="https://github.com/aviatesk/JETLS.jl", rev="2026-12-12")
           '
       - name: Run jetls check
         run: ./.github/jetls-check.sh --progress=none
