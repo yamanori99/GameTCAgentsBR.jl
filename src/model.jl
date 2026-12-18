@@ -74,13 +74,12 @@ struct ByCount <: TypeConditioningRule
     b::Int
 end
 
-_check_type_conditioning(::TypeConditioningRule, group_a_size, group_b_size) = nothing
-function _check_type_conditioning(rule::ByCount, group_a_size, group_b_size)
+_check_type_conditioning(::TypeConditioningRule, ::Int, ::Int) = nothing
+function _check_type_conditioning(rule::ByCount, group_a_size::Int, group_b_size::Int)
     @argcheck 0 <= rule.a <= group_a_size && 0 <= rule.b <= group_b_size "SimConfig: ByCount($(rule.a), $(rule.b)) must lie within the group sizes ($group_a_size, $group_b_size)"
     return nothing
 end
 
-# With ByCount the ratio keywords are left out; the stored ratio is the count over the group size.
 function _required_simconfig_kw(name::Symbol, value, example::String)
     value === missing &&
         throw(ArgumentError("SimConfig requires `$(name)`; e.g. $(example)"))
@@ -88,13 +87,13 @@ function _required_simconfig_kw(name::Symbol, value, example::String)
 end
 
 # The two ratios to store. With ByCount the ratio keywords are left out and the ratio is the count over the group size.
-function _type_conditioning_ratios(::TypeConditioningRule, ratio_a, ratio_b, group_a_size, group_b_size)
+function _type_conditioning_ratios(::TypeConditioningRule, ratio_a, ratio_b, ::Int, ::Int)
     return (
         _required_simconfig_kw(:type_conditioning_ratio_a, ratio_a, "type_conditioning_ratio_a = 1.0"),
         _required_simconfig_kw(:type_conditioning_ratio_b, ratio_b, "type_conditioning_ratio_b = 1.0"),
     )
 end
-function _type_conditioning_ratios(rule::ByCount, ratio_a, ratio_b, group_a_size, group_b_size)
+function _type_conditioning_ratios(rule::ByCount, ratio_a, ratio_b, group_a_size::Int, group_b_size::Int)
     ratio_a === missing && ratio_b === missing ||
         throw(ArgumentError("SimConfig: leave out type_conditioning_ratio_a and type_conditioning_ratio_b with `type_conditioning = ByCount(...)`"))
     return (group_a_size > 0 ? rule.a / group_a_size : 0.0, group_b_size > 0 ? rule.b / group_b_size : 0.0)
@@ -302,7 +301,7 @@ function type_conditioning_flags(::ByProbability, config, groups, rng::AbstractR
 end
 
 # Agents 1:group_a_size are Group A (assign_groups), so the two shuffled blocks are in agent order.
-function type_conditioning_flags(rule::ByCount, config, groups, rng::AbstractRNG)
+function type_conditioning_flags(rule::ByCount, config, ::Any, rng::AbstractRNG)
     size_a = config.group_a_size
     flags_a = Random.shuffle!(rng, [i <= rule.a for i in 1:size_a])
     flags_b = Random.shuffle!(rng, [i <= rule.b for i in 1:(config.num_agents - size_a)])
