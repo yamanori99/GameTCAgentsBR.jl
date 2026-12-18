@@ -75,6 +75,10 @@ struct ByCount <: TypeConditioningRule
 end
 
 _check_type_conditioning(::TypeConditioningRule, ::Int, ::Int) = nothing
+function _check_type_conditioning(rule::ByCount, group_a_size::Int, group_b_size::Int)
+    @argcheck 0 <= rule.a <= group_a_size && 0 <= rule.b <= group_b_size "SimConfig: ByCount($(rule.a), $(rule.b)) must lie within the group sizes ($group_a_size, $group_b_size)"
+    return nothing
+end
 
 """How the memories of a trial start. Subtype it and add a method to [`initial_memory!`](@ref) to add a rule."""
 abstract type InitialMemoryRule end
@@ -82,12 +86,11 @@ abstract type InitialMemoryRule end
 """Every slot is empty, and an agent with an empty memory picks a playable strategy at random."""
 struct EmptyMemory <: InitialMemoryRule end
 
-"""Every slot holds a strategy drawn with equal probability from those the remembered opponents can play."""
+"""
+Every slot of a memory that choices read holds a strategy drawn with equal probability from those the
+remembered group can play. A memory of a group with no other agent, and the common memory, stay empty.
+"""
 struct UniformMemory <: InitialMemoryRule end
-function _check_type_conditioning(rule::ByCount, group_a_size::Int, group_b_size::Int)
-    @argcheck 0 <= rule.a <= group_a_size && 0 <= rule.b <= group_b_size "SimConfig: ByCount($(rule.a), $(rule.b)) must lie within the group sizes ($group_a_size, $group_b_size)"
-    return nothing
-end
 
 function _required_simconfig_kw(name::Symbol, value, example::String)
     value === missing &&
@@ -422,21 +425,21 @@ struct MemorySystem
 end
 
 """
-    initial_memory!(rule, memory, config, rng) -> memory
+    initial_memory!(rule, memory, population, config, rng) -> memory
 
 Set the memories a trial starts with. Add a method to add an `InitialMemoryRule`.
 """
-initial_memory!(::EmptyMemory, memory::MemorySystem, ::Any, ::AbstractRNG) = memory
+initial_memory!(::EmptyMemory, memory::MemorySystem, ::Any, ::Any, ::AbstractRNG) = memory
 
-# The memory of Group A opponents holds what Group A can play, likewise for Group B; the common memory holds either.
-function initial_memory!(::UniformMemory, memory::MemorySystem, config, rng::AbstractRNG)
-    (; playable_A, playable_B) = config.game
-    for (bank, playable) in (
-            (memory.group_a_memories, playable_A), (memory.group_b_memories, playable_B),
-            (memory.common_memories, sort!(union(playable_A, playable_B))),
-        )
-        for i in eachindex(bank)
-            bank[i] = Int8(rand(rng, playable))
+function initial_memory!(::UniformMemory, memory::MemorySystem, population, config, rng::AbstractRNG)
+    group_a_size = count(a -> a.group == GROUP_A, population.agents)
+    sizes = (group_a_size, length(population.agents) - group_a_size)
+    banks = (memory.group_a_memories, memory.group_b_memories)
+    playable = (config.game.playable_A, config.game.playable_B)
+    for agent in population.agents, (k, group) in enumerate((GROUP_A, GROUP_B))
+        sizes[k] - (agent.group == group) >= 1 || continue   # nobody of that group to meet: the memory is never written
+        for slot in axes(banks[k], 2)
+            banks[k][agent.id, slot] = Int8(rand(rng, playable[k]))
         end
     end
     return memory
@@ -733,7 +736,7 @@ function run_simulation(
     # Initialize simulation state
     population = AgentPopulation(config, rng)
     memory = MemorySystem(config)
-    initial_memory!(config.initial_memory, memory, config, rng)
+    initial_memory!(config.initial_memory, memory, population, config, rng)
 
     # Pre-allocate working buffers (use max of both groups)
     num_strategies_max = num_strategies(config)
