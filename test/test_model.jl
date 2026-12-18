@@ -187,6 +187,45 @@ end
         end
         @test ring.group_a_memories[1, :] == Int8[4, 2, 3]
         @test ring.group_a_idx[1] == 2
+
+        # EmptyMemory (the default) changes nothing and draws nothing.
+        rng = Xoshiro(3)
+        @test initial_memory!(EmptyMemory(), mem, AgentPopulation(config, Xoshiro(1)), config, rng) === mem
+        @test rand(rng) == rand(Xoshiro(3))
+
+        # UniformMemory: every slot of a group memory holds a strategy that group can play; the common memory,
+        # which choices do not read, stays empty; the fill depends on the seed only.
+        narrow = PairGame(["s1", "s2", "s3"], TEST_PAYOFF_3, [1, 2], [3])
+        uniform = test_sim_config(game = narrow, num_agents = 400, group_a_size = 200, initial_memory = UniformMemory())
+        people = AgentPopulation(uniform, Xoshiro(1))
+        filled = initial_memory!(UniformMemory(), MemorySystem(uniform), people, uniform, Xoshiro(5))
+        @test Set(filled.group_a_memories) == Set(Int8[1, 2])
+        @test Set(filled.group_b_memories) == Set(Int8[3])
+        @test all(filled.common_memories .== MEMORY_PLACEHOLDER)
+        @test all(filled.group_a_idx .== 1)
+        @test isapprox(count(==(Int8(1)), filled.group_a_memories) / length(filled.group_a_memories), 0.5; atol = 0.03)
+        again = initial_memory!(UniformMemory(), MemorySystem(uniform), people, uniform, Xoshiro(5))
+        @test again.group_a_memories == filled.group_a_memories
+        @test (@inferred initial_memory!(UniformMemory(), MemorySystem(uniform), people, uniform, Xoshiro(5))) isa MemorySystem
+
+        # A memory of a group with nobody to meet is never written, so it is not filled either.
+        alone = test_sim_config(num_agents = 6, group_a_size = 1, initial_memory = UniformMemory())
+        one = initial_memory!(UniformMemory(), MemorySystem(alone), AgentPopulation(alone, Xoshiro(1)), alone, Xoshiro(2))
+        only_a = findfirst(a -> a.group == GROUP_A, AgentPopulation(alone, Xoshiro(1)).agents)
+        @test all(one.group_a_memories[only_a, :] .== MEMORY_PLACEHOLDER)
+        @test all(one.group_b_memories[only_a, :] .!= MEMORY_PLACEHOLDER)
+        @test all(one.group_a_memories[setdiff(1:6, only_a), :] .!= MEMORY_PLACEHOLDER)
+        none = test_sim_config(num_agents = 6, group_a_size = 0, initial_memory = UniformMemory())
+        zero = initial_memory!(UniformMemory(), MemorySystem(none), AgentPopulation(none, Xoshiro(1)), none, Xoshiro(2))
+        @test all(zero.group_a_memories .== MEMORY_PLACEHOLDER)
+        @test all(zero.group_b_memories .!= MEMORY_PLACEHOLDER)
+
+        # The default is EmptyMemory; a trial with UniformMemory runs and differs from the same seed without it.
+        base = test_sim_config(num_agents = 20, group_a_size = 6, steps_per_initialization = 200)
+        @test base.initial_memory === EmptyMemory()
+        started = test_sim_config(num_agents = 20, group_a_size = 6, steps_per_initialization = 200, initial_memory = UniformMemory())
+        @test run_simulation(started; seed = 9).memory.common_memories != run_simulation(base; seed = 9).memory.common_memories
+        @test (@inferred run_simulation(started; seed = 9)) isa TrialResult
     end
 
     @testset "Strategy functions" begin
