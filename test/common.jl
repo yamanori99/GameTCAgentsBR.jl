@@ -31,6 +31,7 @@ function test_sim_config(;
         num_initializations = 1,
         steps_per_initialization = 100,
         random_seed = nothing,
+        type_conditioning = ByProbability(),
     )
     return SimConfig(;
         game,
@@ -46,6 +47,7 @@ function test_sim_config(;
         num_initializations,
         steps_per_initialization,
         random_seed,
+        type_conditioning,
     )
 end
 

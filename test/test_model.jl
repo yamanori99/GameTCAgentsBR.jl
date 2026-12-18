@@ -125,6 +125,27 @@ end
         @test all(a.uses_type_conditioning for a in by_group.agents if a.group == GROUP_A)
         @test all(!a.uses_type_conditioning for a in by_group.agents if a.group == GROUP_B)
 
+        # ByCount: exactly that many agents of each group, whatever the seed; which agents depends on the seed.
+        by_count = test_sim_config(
+            num_agents = 100, group_a_size = 30, type_conditioning = ByCount(29, 67),
+            type_conditioning_ratio_a = missing, type_conditioning_ratio_b = missing,
+        )
+        @test (by_count.type_conditioning_ratio_a, by_count.type_conditioning_ratio_b) == (29 / 30, 67 / 70)
+        patterns = map(1:50) do seed
+            fixed = AgentPopulation(by_count, Xoshiro(seed))
+            @test count(a.uses_type_conditioning for a in fixed.agents if a.group == GROUP_A) == 29
+            @test count(a.uses_type_conditioning for a in fixed.agents if a.group == GROUP_B) == 67
+            [a.uses_type_conditioning for a in fixed.agents]
+        end
+        @test length(unique(patterns)) > 40
+        @test patterns[7] == [a.uses_type_conditioning for a in AgentPopulation(by_count, Xoshiro(7)).agents]
+        @test (@inferred AgentPopulation(by_count, Xoshiro(1))) isa AgentPopulation
+        @test_throws ArgumentError test_sim_config(type_conditioning = ByCount(5, 5))   # ratios given too
+        @test_throws ArgumentError test_sim_config(
+            type_conditioning = ByCount(6, 5), type_conditioning_ratio_a = missing, type_conditioning_ratio_b = missing,
+        )
+        @test_throws ArgumentError test_sim_config(type_conditioning_ratio_a = missing)
+
         # One uniform draw per agent. Seed 202 and p = 0.5 yield 520 successes.
         partial = AgentPopulation(
             test_sim_config(
@@ -135,6 +156,7 @@ end
         )
         tc_count = count(a.uses_type_conditioning for a in partial.agents)
         @test tc_count == 520
+        @test [a.uses_type_conditioning for a in partial.agents] == (rng = Xoshiro(202); [rand(rng) < 0.5 for _ in 1:1000])
     end
 
     @testset "MemorySystem" begin
