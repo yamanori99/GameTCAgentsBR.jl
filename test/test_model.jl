@@ -187,6 +187,32 @@ end
         end
         @test ring.group_a_memories[1, :] == Int8[4, 2, 3]
         @test ring.group_a_idx[1] == 2
+
+        # EmptyMemory (the default) changes nothing and draws nothing.
+        rng = Xoshiro(3)
+        @test initial_memory!(EmptyMemory(), mem, config, rng) === mem
+        @test rand(rng) == rand(Xoshiro(3))
+
+        # UniformMemory: every slot holds a strategy the remembered opponents can play; the fill depends on the seed only.
+        narrow = PairGame(["s1", "s2", "s3"], TEST_PAYOFF_3, [1, 2], [3])
+        uniform = test_sim_config(game = narrow, num_agents = 400, group_a_size = 200, initial_memory = UniformMemory())
+        filled = initial_memory!(UniformMemory(), MemorySystem(uniform), uniform, Xoshiro(5))
+        @test Set(filled.group_a_memories) == Set(Int8[1, 2])
+        @test Set(filled.group_b_memories) == Set(Int8[3])
+        @test Set(filled.common_memories) == Set(Int8[1, 2, 3])
+        @test all(filled.group_a_idx .== 1)
+        @test isapprox(count(==(Int8(1)), filled.group_a_memories) / length(filled.group_a_memories), 0.5; atol = 0.03)
+        again = initial_memory!(UniformMemory(), MemorySystem(uniform), uniform, Xoshiro(5))
+        @test again.common_memories == filled.common_memories
+        @test (@inferred initial_memory!(UniformMemory(), MemorySystem(uniform), uniform, Xoshiro(5))) isa MemorySystem
+
+        # A trial with UniformMemory runs and differs from the same seed with EmptyMemory; the default is EmptyMemory.
+        base = test_sim_config(num_agents = 20, group_a_size = 6, steps_per_initialization = 200)
+        @test base.initial_memory === EmptyMemory()
+        started = test_sim_config(num_agents = 20, group_a_size = 6, steps_per_initialization = 200, initial_memory = UniformMemory())
+        @test run_simulation(base; seed = 9).memory.common_memories == run_simulation(base; seed = 9).memory.common_memories
+        @test run_simulation(started; seed = 9).memory.common_memories != run_simulation(base; seed = 9).memory.common_memories
+        @test (@inferred run_simulation(started; seed = 9)) isa TrialResult
     end
 
     @testset "Strategy functions" begin

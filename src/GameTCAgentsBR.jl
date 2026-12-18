@@ -82,6 +82,7 @@ export MemorySystem
 export NoOverride, StrategyOverride, override_strategies
 export MatchingRule, OnePair, match_agents
 export ByCount, ByProbability, TypeConditioningRule, type_conditioning_flags
+export EmptyMemory, InitialMemoryRule, UniformMemory, initial_memory!
 export TrialResult, run_simulation
 
 # batch.jl

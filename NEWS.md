@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **`SimConfig`**: new optional keyword `type_conditioning` (a `TypeConditioningRule`). The default `ByProbability()` is the behaviour of 0.2.0, with the same random stream. `ByCount(a, b)` fixes the number of type-conditioning agents in Group A and Group B.
+- **`SimConfig`**: new optional keyword `initial_memory` (an `InitialMemoryRule`). The default `EmptyMemory()` is the behaviour of 0.2.0, with the same random stream. `UniformMemory()` fills every slot with a strategy drawn with equal probability.
 
 ## 0.2.0
 

@@ -32,6 +32,7 @@ function test_sim_config(;
         steps_per_initialization = 100,
         random_seed = nothing,
         type_conditioning = ByProbability(),
+        initial_memory = EmptyMemory(),
     )
     return SimConfig(;
         game,
@@ -48,6 +49,7 @@ function test_sim_config(;
         steps_per_initialization,
         random_seed,
         type_conditioning,
+        initial_memory,
     )
 end
 

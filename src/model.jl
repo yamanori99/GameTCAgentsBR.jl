@@ -75,6 +75,15 @@ struct ByCount <: TypeConditioningRule
 end
 
 _check_type_conditioning(::TypeConditioningRule, ::Int, ::Int) = nothing
+
+"""How the memories of a trial start. Subtype it and add a method to [`initial_memory!`](@ref) to add a rule."""
+abstract type InitialMemoryRule end
+
+"""Every slot is empty, and an agent with an empty memory picks a playable strategy at random."""
+struct EmptyMemory <: InitialMemoryRule end
+
+"""Every slot holds a strategy drawn with equal probability from those the remembered opponents can play."""
+struct UniformMemory <: InitialMemoryRule end
 function _check_type_conditioning(rule::ByCount, group_a_size::Int, group_b_size::Int)
     @argcheck 0 <= rule.a <= group_a_size && 0 <= rule.b <= group_b_size "SimConfig: ByCount($(rule.a), $(rule.b)) must lie within the group sizes ($group_a_size, $group_b_size)"
     return nothing
@@ -110,7 +119,8 @@ be omitted.
 
 `type_conditioning_ratio_a` and `type_conditioning_ratio_b` are probabilities in
 `[0, 1]`. To fix the number of type-conditioning agents instead, pass
-`type_conditioning = ByCount(a, b)` and leave the two ratios out. `group_a_size` is the number of Group A agents (may be `0`); there is
+`type_conditioning = ByCount(a, b)` and leave the two ratios out. Memories start
+empty; `initial_memory = UniformMemory()` fills them at random. `group_a_size` is the number of Group A agents (may be `0`); there is
 no `group_a_ratio` — 0.1.x rounded a ratio inside the package, which could
 shift the population by one agent (Float vs exact rational rounding) and only
 warn on odd halves at `0.5`. Pass the count you intend, e.g. `group_a_size = 6
@@ -119,7 +129,7 @@ be larger than Group B: `group_a_size <= num_agents ÷ 2`. `num_agents` must be
 at least 2 unless `group_a_size == 0` and Group B is nonempty
 (`group_a_size < num_agents`).
 """
-struct SimConfig{O <: StrategyOverride, M <: MatchingRule, T <: TypeConditioningRule}
+struct SimConfig{O <: StrategyOverride, M <: MatchingRule, T <: TypeConditioningRule, I <: InitialMemoryRule}
     game::PairGame
     num_agents::Int
     group_a_size::Int
@@ -134,8 +144,9 @@ struct SimConfig{O <: StrategyOverride, M <: MatchingRule, T <: TypeConditioning
     steps_per_initialization::Int
     random_seed::Union{Int, Nothing}
     type_conditioning::T
+    initial_memory::I
 
-    function SimConfig{O, M, T}(
+    function SimConfig{O, M, T, I}(
             game::PairGame,
             num_agents::Int,
             group_a_size::Int,
@@ -150,7 +161,8 @@ struct SimConfig{O <: StrategyOverride, M <: MatchingRule, T <: TypeConditioning
             steps_per_initialization::Int,
             random_seed::Union{Int, Nothing},
             type_conditioning::T,
-        ) where {O <: StrategyOverride, M <: MatchingRule, T <: TypeConditioningRule}
+            initial_memory::I,
+        ) where {O <: StrategyOverride, M <: MatchingRule, T <: TypeConditioningRule, I <: InitialMemoryRule}
         @argcheck 0.0 <= type_conditioning_ratio_a <= 1.0 &&
             0.0 <=
             type_conditioning_ratio_b <=
@@ -167,7 +179,7 @@ struct SimConfig{O <: StrategyOverride, M <: MatchingRule, T <: TypeConditioning
         @argcheck group_a_size <
             num_agents "SimConfig: group_a_size ($group_a_size) must leave at least one Group B agent (need group_a_size < num_agents=$num_agents); use `group_a_size = 0` for a one-group run"
         _check_type_conditioning(type_conditioning, group_a_size, num_agents - group_a_size)
-        return new{O, M, T}(
+        return new{O, M, T, I}(
             game,
             num_agents,
             group_a_size,
@@ -182,6 +194,7 @@ struct SimConfig{O <: StrategyOverride, M <: MatchingRule, T <: TypeConditioning
             steps_per_initialization,
             random_seed,
             type_conditioning,
+            initial_memory,
         )
     end
 end
@@ -201,6 +214,7 @@ function SimConfig(;
         steps_per_initialization = missing,
         random_seed = nothing,
         type_conditioning = ByProbability(),
+        initial_memory = EmptyMemory(),
     )
     game = _required_simconfig_kw(:game, game, "game = PairGame([\"L\", \"M\", \"H\"], U, play_a, play_b)")
     num_agents = _required_simconfig_kw(:num_agents, num_agents, "num_agents = 500")
@@ -231,7 +245,8 @@ function SimConfig(;
     O = typeof(strategy_override)
     M = typeof(matching)
     T = typeof(type_conditioning)
-    return SimConfig{O, M, T}(
+    I = typeof(initial_memory)
+    return SimConfig{O, M, T, I}(
         game,
         num_agents,
         group_a_size,
@@ -246,6 +261,7 @@ function SimConfig(;
         steps_per_initialization,
         random_seed,
         type_conditioning,
+        initial_memory,
     )
 end
 
@@ -403,6 +419,27 @@ struct MemorySystem
             common_idx,
         )
     end
+end
+
+"""
+    initial_memory!(rule, memory, config, rng) -> memory
+
+Set the memories a trial starts with. Add a method to add an `InitialMemoryRule`.
+"""
+initial_memory!(::EmptyMemory, memory::MemorySystem, ::Any, ::AbstractRNG) = memory
+
+# The memory of Group A opponents holds what Group A can play, likewise for Group B; the common memory holds either.
+function initial_memory!(::UniformMemory, memory::MemorySystem, config, rng::AbstractRNG)
+    (; playable_A, playable_B) = config.game
+    for (bank, playable) in (
+            (memory.group_a_memories, playable_A), (memory.group_b_memories, playable_B),
+            (memory.common_memories, sort!(union(playable_A, playable_B))),
+        )
+        for i in eachindex(bank)
+            bank[i] = Int8(rand(rng, playable))
+        end
+    end
+    return memory
 end
 
 """
@@ -696,6 +733,7 @@ function run_simulation(
     # Initialize simulation state
     population = AgentPopulation(config, rng)
     memory = MemorySystem(config)
+    initial_memory!(config.initial_memory, memory, config, rng)
 
     # Pre-allocate working buffers (use max of both groups)
     num_strategies_max = num_strategies(config)
