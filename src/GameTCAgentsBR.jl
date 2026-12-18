@@ -81,6 +81,7 @@ export Agent, AgentPopulation
 export MemorySystem
 export NoOverride, StrategyOverride, override_strategies
 export MatchingRule, OnePair, match_agents
+export TypeConditioningRule, ByProbability, ByCount, type_conditioning_flags
 export TrialResult, run_simulation
 
 # batch.jl

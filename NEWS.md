@@ -1,5 +1,9 @@
 # Release notes
 
+## Unreleased
+
+- **`SimConfig`**: new optional keyword `type_conditioning` (a `TypeConditioningRule`). The default `ByProbability()` is the behaviour of 0.2.0, with the same random stream. `ByCount(a, b)` fixes the number of type-conditioning agents in Group A and Group B.
+
 ## 0.2.0
 
 ### Fail closed (explicit configuration)

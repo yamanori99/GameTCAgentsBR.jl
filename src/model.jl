@@ -62,10 +62,42 @@ abstract type MatchingRule end
 """One uniformly chosen pair of distinct agents per step."""
 struct OnePair <: MatchingRule end
 
+"""Rule that decides which agents use type conditioning."""
+abstract type TypeConditioningRule end
+
+"""Each agent uses type conditioning with probability `type_conditioning_ratio_a` / `_b` of its group."""
+struct ByProbability <: TypeConditioningRule end
+
+"""Exactly `a` agents of Group A and `b` of Group B use type conditioning; which agents is drawn at random."""
+struct ByCount <: TypeConditioningRule
+    a::Int
+    b::Int
+end
+
+_check_type_conditioning(::TypeConditioningRule, group_a_size, group_b_size) = nothing
+function _check_type_conditioning(rule::ByCount, group_a_size, group_b_size)
+    @argcheck 0 <= rule.a <= group_a_size && 0 <= rule.b <= group_b_size "SimConfig: ByCount($(rule.a), $(rule.b)) must lie within the group sizes ($group_a_size, $group_b_size)"
+    return nothing
+end
+
+# With ByCount the ratio keywords are left out; the stored ratio is the count over the group size.
 function _required_simconfig_kw(name::Symbol, value, example::String)
     value === missing &&
         throw(ArgumentError("SimConfig requires `$(name)`; e.g. $(example)"))
     return value
+end
+
+# The two ratios to store. With ByCount the ratio keywords are left out and the ratio is the count over the group size.
+function _type_conditioning_ratios(::TypeConditioningRule, ratio_a, ratio_b, group_a_size, group_b_size)
+    return (
+        _required_simconfig_kw(:type_conditioning_ratio_a, ratio_a, "type_conditioning_ratio_a = 1.0"),
+        _required_simconfig_kw(:type_conditioning_ratio_b, ratio_b, "type_conditioning_ratio_b = 1.0"),
+    )
+end
+function _type_conditioning_ratios(rule::ByCount, ratio_a, ratio_b, group_a_size, group_b_size)
+    ratio_a === missing && ratio_b === missing ||
+        throw(ArgumentError("SimConfig: leave out type_conditioning_ratio_a and type_conditioning_ratio_b with `type_conditioning = ByCount(...)`"))
+    return (group_a_size > 0 ? rule.a / group_a_size : 0.0, group_b_size > 0 ? rule.b / group_b_size : 0.0)
 end
 
 """
@@ -78,7 +110,8 @@ construction (see the fields below). Only `strategy_override` (default
 be omitted.
 
 `type_conditioning_ratio_a` and `type_conditioning_ratio_b` are probabilities in
-`[0, 1]`. `group_a_size` is the number of Group A agents (may be `0`); there is
+`[0, 1]`. To fix the number of type-conditioning agents instead, pass
+`type_conditioning = ByCount(a, b)` and leave the two ratios out. `group_a_size` is the number of Group A agents (may be `0`); there is
 no `group_a_ratio` — 0.1.x rounded a ratio inside the package, which could
 shift the population by one agent (Float vs exact rational rounding) and only
 warn on odd halves at `0.5`. Pass the count you intend, e.g. `group_a_size = 6
@@ -87,7 +120,7 @@ be larger than Group B: `group_a_size <= num_agents ÷ 2`. `num_agents` must be
 at least 2 unless `group_a_size == 0` and Group B is nonempty
 (`group_a_size < num_agents`).
 """
-struct SimConfig{O <: StrategyOverride, M <: MatchingRule}
+struct SimConfig{O <: StrategyOverride, M <: MatchingRule, T <: TypeConditioningRule}
     game::PairGame
     num_agents::Int
     group_a_size::Int
@@ -101,8 +134,9 @@ struct SimConfig{O <: StrategyOverride, M <: MatchingRule}
     num_initializations::Int
     steps_per_initialization::Int
     random_seed::Union{Int, Nothing}
+    type_conditioning::T
 
-    function SimConfig{O, M}(
+    function SimConfig{O, M, T}(
             game::PairGame,
             num_agents::Int,
             group_a_size::Int,
@@ -116,7 +150,8 @@ struct SimConfig{O <: StrategyOverride, M <: MatchingRule}
             num_initializations::Int,
             steps_per_initialization::Int,
             random_seed::Union{Int, Nothing},
-        ) where {O <: StrategyOverride, M <: MatchingRule}
+            type_conditioning::T,
+        ) where {O <: StrategyOverride, M <: MatchingRule, T <: TypeConditioningRule}
         @argcheck 0.0 <= type_conditioning_ratio_a <= 1.0 &&
             0.0 <=
             type_conditioning_ratio_b <=
@@ -132,7 +167,8 @@ struct SimConfig{O <: StrategyOverride, M <: MatchingRule}
             num_agents "SimConfig: Group A size ($group_a_size) cannot exceed Group B; require 2 * group_a_size <= num_agents ($num_agents)"
         @argcheck group_a_size <
             num_agents "SimConfig: group_a_size ($group_a_size) must leave at least one Group B agent (need group_a_size < num_agents=$num_agents); use `group_a_size = 0` for a one-group run"
-        return new{O, M}(
+        _check_type_conditioning(type_conditioning, group_a_size, num_agents - group_a_size)
+        return new{O, M, T}(
             game,
             num_agents,
             group_a_size,
@@ -146,6 +182,7 @@ struct SimConfig{O <: StrategyOverride, M <: MatchingRule}
             num_initializations,
             steps_per_initialization,
             random_seed,
+            type_conditioning,
         )
     end
 end
@@ -164,17 +201,13 @@ function SimConfig(;
         num_initializations = missing,
         steps_per_initialization = missing,
         random_seed = nothing,
+        type_conditioning = ByProbability(),
     )
     game = _required_simconfig_kw(:game, game, "game = PairGame([\"L\", \"M\", \"H\"], U, play_a, play_b)")
     num_agents = _required_simconfig_kw(:num_agents, num_agents, "num_agents = 500")
     group_a_size = _required_simconfig_kw(:group_a_size, group_a_size, "group_a_size = 150")
-    type_conditioning_ratio_a = _required_simconfig_kw(
-        :type_conditioning_ratio_a, type_conditioning_ratio_a,
-        "type_conditioning_ratio_a = 1.0",
-    )
-    type_conditioning_ratio_b = _required_simconfig_kw(
-        :type_conditioning_ratio_b, type_conditioning_ratio_b,
-        "type_conditioning_ratio_b = 1.0",
+    type_conditioning_ratio_a, type_conditioning_ratio_b = _type_conditioning_ratios(
+        type_conditioning, type_conditioning_ratio_a, type_conditioning_ratio_b, group_a_size, num_agents - group_a_size,
     )
     memory_length_for_group_a = _required_simconfig_kw(
         :memory_length_for_group_a, memory_length_for_group_a,
@@ -198,7 +231,8 @@ function SimConfig(;
     )
     O = typeof(strategy_override)
     M = typeof(matching)
-    return SimConfig{O, M}(
+    T = typeof(type_conditioning)
+    return SimConfig{O, M, T}(
         game,
         num_agents,
         group_a_size,
@@ -212,6 +246,7 @@ function SimConfig(;
         num_initializations,
         steps_per_initialization,
         random_seed,
+        type_conditioning,
     )
 end
 
@@ -258,6 +293,23 @@ struct Agent
 end
 
 """
+    type_conditioning_flags(rule, config, groups, rng) -> Vector{Bool}
+
+Which agents use type conditioning, in agent order. Add a method to add a `TypeConditioningRule`.
+"""
+function type_conditioning_flags(::ByProbability, config, groups, rng::AbstractRNG)
+    return [rand(rng) < (g == GROUP_A ? config.type_conditioning_ratio_a : config.type_conditioning_ratio_b) for g in groups]
+end
+
+# Agents 1:group_a_size are Group A (assign_groups), so the two shuffled blocks are in agent order.
+function type_conditioning_flags(rule::ByCount, config, groups, rng::AbstractRNG)
+    size_a = config.group_a_size
+    flags_a = Random.shuffle!(rng, [i <= rule.a for i in 1:size_a])
+    flags_b = Random.shuffle!(rng, [i <= rule.b for i in 1:(config.num_agents - size_a)])
+    return vcat(flags_a, flags_b)
+end
+
+"""
     AgentPopulation
 
 Manages agent collection with pre-computed group indices for efficient access.
@@ -284,13 +336,10 @@ struct AgentPopulation
         sizehint!(group_a_indices, config.group_a_size)
         sizehint!(group_b_indices, num_agents - config.group_a_size)
 
+        uses_tc = type_conditioning_flags(config.type_conditioning, config, groups, rng)
         for i in 1:num_agents
             group = groups[i]
-            ratio = group == GROUP_A ?
-                config.type_conditioning_ratio_a :
-                config.type_conditioning_ratio_b
-            uses_tc = rand(rng) < ratio
-            agents[i] = Agent(i, group, uses_tc)
+            agents[i] = Agent(i, group, uses_tc[i])
             if group == GROUP_A
                 push!(group_a_indices, i)
             else
