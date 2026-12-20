@@ -1,7 +1,8 @@
 # Release notes
 
-## Unreleased
+## 0.3.0
 
+- **`SimConfig`**: the type has four parameters, `SimConfig{O, M, T, I}`, instead of two (breaking for code that names them). Calls of `SimConfig(; ...)` written for 0.2.0 run unchanged and give the same results.
 - **`SimConfig`**: new optional keyword `type_conditioning` (a `TypeConditioningRule`). The default `ByProbability()` is the behaviour of 0.2.0, with the same random stream. `ByCount(a, b)` fixes the number of type-conditioning agents in Group A and Group B.
 - **`SimConfig`**: new optional keyword `initial_memory` (an `InitialMemoryRule`). The default `EmptyMemory()` is the behaviour of 0.2.0, with the same random stream. `UniformMemory()` fills every slot of the memories that choices read with a strategy drawn with equal probability.
 
