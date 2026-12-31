@@ -4,6 +4,8 @@
 
 - **`run_simulation`**: best responses are computed again only when a memory they depend on changes. The same seed gives the same trial as in 0.3.0. Matching rules and strategy overrides may change `memory`, but not `population` or `config`. The `memory` they get holds wrapper arrays, not `Matrix{Int8}`.
 - **`match_agents`**: the method for `OnePair` returns a tuple holding the pair, not a `Vector`. Custom matching rules may still return a `Vector`.
+- **`MemorySystem`**: the type has two parameters, `MemorySystem{M, V}`, instead of none. `MemorySystem(config)` and methods that take a `MemorySystem` work as before.
+- **`demo/run.jl`**: the cases run 10,000 steps per trial instead of 5,000.
 
 ## 0.3.0
 
@@ -15,39 +17,39 @@
 
 ### Fail closed (explicit configuration)
 
-- **`SimConfig`**: Model-defining keywords (`num_agents`, `group_a_size`, type-conditioning ratios, memory lengths, trial counts, and steps) have no defaults; omitting one raises `ArgumentError` naming the field and an example. Only `strategy_override` (`NoOverride()`), `matching` (`OnePair()`), and `random_seed` (`nothing`) may be omitted.
-- **`SimConfig`**: `group_a_ratio` is removed; set `group_a_size` (agent count in Group A, not a fraction). 0.1.x derived the size with `round` plus `min` against half the population, which silently changed sizes (e.g. `25 × 0.3 → 7.5`). A Lean check over exact rationals found **607** pairs with `num_agents ≤ 10⁴` where the Float-based recipe differed from exact rational rounding by one agent. Odd `num_agents` with ratio `0.5` only printed a `@warn` instead of making the split explicit. **Migration:** write `group_a_size = 6  # 30% of 20`, or compute the count in your script, e.g. `group_a_size = round(Int, 0.3 * num_agents)`, so any rounding is visible in your code.
-- **`SimConfig`**: The `num_strategies` field is removed. Use `num_strategies(config)` (`size(game.U, 1)`).
-- **`PairGame`**: Only `PairGame(labels, U, play_a, play_b)` remains. `play_a` and `play_b` are required (no all-strategies default). `PairGame(U)` and keyword defaults for playable sets raise `MethodError`; pass `1:n` explicitly.
-- **`count_final_strategies`**: Out-of-range strategy codes in memory raise `ArgumentError` with agent and slot (placeholder `-1` slots remain ignored).
+- **`SimConfig`**: `num_agents`, `group_a_size`, the type-conditioning ratios, memory lengths, trial count, and steps have no defaults; omitting one raises `ArgumentError`. Only `strategy_override` (`NoOverride()`), `matching` (`OnePair()`), and `random_seed` (`nothing`) may be omitted.
+- **`SimConfig`**: `group_a_ratio` is removed. Set `group_a_size`, the number of agents in Group A, e.g. `group_a_size = round(Int, 0.3 * num_agents)`.
+- **`SimConfig`**: the `num_strategies` field is removed. Use `num_strategies(config)`.
+- **`PairGame`**: only `PairGame(labels, U, play_a, play_b)` remains; other forms raise `MethodError`. Pass `1:n` for a group that can play every strategy.
+- **`count_final_strategies`**: strategy codes out of range raise `ArgumentError`. Empty slots (`-1`) are still ignored.
 
 ### Payoffs and analysis
 
-- **`compute_payoff_outcome`**: `advantage` symbols are `:balanced`, `:payoff_a_higher`, and `:payoff_b_higher` (replacing `:fair`, `:a_advantage`, and `:b_advantage`). The 1% balance band is documented via `PAYOFF_BALANCE_REL_TOL` (`0.01`). No aliases.
-- **`compute_payoff_outcome`**: When either count vector sums to zero, `payoff_*` and `advantage` are `missing` with `missing_reason = :empty_strategy_counts` (replacing `NaN` and `:unknown`). On success, `missing_reason` is `missing`.
-- **`compute_payoff_outcome`**: Count vectors must have the same length as each dimension of a square payoff matrix; mismatched lengths raise `ArgumentError` with lengths and an example.
-- **`compute_payoff_outcome`**: The return value no longer includes `L_value` (use `payoff_matrix[1, 1]` when you need that quantity).
-- **`compute_payoff_outcome`**: Zero total payoff magnitude uses an exact zero check (`iszero`) rather than approximate equality.
+- **`compute_payoff_outcome`**: `advantage` is `:balanced`, `:payoff_a_higher`, or `:payoff_b_higher` instead of `:fair`, `:a_advantage`, or `:b_advantage`. `PAYOFF_BALANCE_REL_TOL` (`0.01`) names the balance band.
+- **`compute_payoff_outcome`**: when a count vector sums to zero, `payoff_*` and `advantage` are `missing` and `missing_reason` is `:empty_strategy_counts`, instead of `NaN` and `:unknown`. Otherwise `missing_reason` is `missing`.
+- **`compute_payoff_outcome`**: count vectors whose length does not match a square payoff matrix raise `ArgumentError`.
+- **`compute_payoff_outcome`**: the result no longer has `L_value`. Use `payoff_matrix[1, 1]`.
+- **`compute_payoff_outcome`**: a total payoff of zero is detected exactly (`iszero`), not approximately.
 
 ### Errors and demo CLI
 
-- **Errors**: Constructor, batch, and analysis validation messages state what failed, which field, and how to fix (with examples). `run_batch` mismatched `trial_seeds` raises `ArgumentError` (not `error(...)`).
-- **`demo/run.jl`**: No arguments prints usage to stderr and exits with code 2 (no implicit default run). `-h` / `--help` print usage to stdout and exit 0. Usage errors print an actionable rewrite hint to stderr and exit 2.
-- **`demo/run.jl`**: The `trajectory` mode alias is removed; pass `traj` instead.
-- **`demo/run.jl`**: Trajectory payoff-gap samples record `missing` with a reason when independent-share payoffs are undefined, instead of substituting `0.0`.
-- **`demo/run.jl`**: `effective_traj_interval` raises `ArgumentError` when `samples <= 0` instead of falling back to the default interval.
+- **Errors**: validation messages name the field and how to fix it. `run_batch` raises `ArgumentError`, not `ErrorException`, when the length of `trial_seeds` does not match.
+- **`demo/run.jl`**: without arguments it prints the usage to stderr and exits with code 2. `-h` and `--help` print it to stdout and exit with 0; usage errors print a hint to stderr and exit with 2.
+- **`demo/run.jl`**: the mode `trajectory` is removed. Use `traj`.
+- **`demo/run.jl`**: undefined payoff gaps in a trajectory are `missing` with a reason, not `0.0`.
+- **`demo/run.jl`**: `effective_traj_interval` raises `ArgumentError` when `samples <= 0`.
 
 ### RNG, matching, and overrides
 
-- **`PairGame`**: Games with more than 127 strategies now raise `ArgumentError` at construction (memory stores strategy codes as `Int8`).
-- **`run_simulation`**: Uses a trial-local `Xoshiro(seed)` instead of `Random.seed!`, so the caller's default RNG is unchanged. The same integer seed no longer reproduces 0.1.x memory trajectories.
-- **`match_agents`**: `run_simulation` passes a sixth argument `rng::AbstractRNG`. Custom `MatchingRule` methods must add this parameter (no default). A 0.1.x five-argument signature raises `MethodError` during a trial.
-- **`AgentPopulation`**: The one-argument `AgentPopulation(config)` constructor is removed. Pass `AgentPopulation(config, rng)` (for example `AgentPopulation(config, Xoshiro(seed))`).
-- **`determine_strategy`**: The `rng` argument is required (no default `Random.default_rng()`).
-- **`sample_strategy_shares`**: The `rng` argument is required (no default `Random.default_rng()`). Pass the same trial RNG you use in `track_callback`, for example `sample_strategy_shares(memory, config, population, rng; step)`.
-- **`run_simulation`**: A missing seed (`seed` keyword and `config.random_seed` both `nothing`) raises `ArgumentError` instead of drawing from `RandomDevice`. Set `random_seed = 1234` on `SimConfig`, call `run_simulation(config; seed = 1234)`, or generate a seed explicitly (for example `seed = rand(Random.RandomDevice(), Int)`).
-- **`run_batch`**: Without `trial_seeds`, `config.random_seed` must be set; otherwise `ArgumentError`. Explicit `trial_seeds = [s1, s2, ...]` remains valid when `random_seed` is unset.
-- **`override_strategies`**: After an override, each returned strategy must belong to that agent's group playable set (`playable_A` / `playable_B`); otherwise `run_simulation` and `sample_strategy_shares` raise `ArgumentError`.
+- **`PairGame`**: more than 127 strategies raise `ArgumentError`.
+- **`run_simulation`**: uses its own `Xoshiro(seed)` and leaves the caller's default RNG unchanged. The same seed gives other trials than in 0.1.x.
+- **`match_agents`**: gets a sixth argument, `rng::AbstractRNG`. Add it to the methods of your own `MatchingRule`; without it a trial raises `MethodError`.
+- **`AgentPopulation`**: `AgentPopulation(config)` is removed. Use `AgentPopulation(config, rng)`.
+- **`determine_strategy`**: `rng` is required.
+- **`sample_strategy_shares`**: `rng` is required, e.g. `sample_strategy_shares(memory, config, population, rng; step)`.
+- **`run_simulation`**: raises `ArgumentError` when neither `seed` nor `config.random_seed` is set, instead of drawing a seed.
+- **`run_batch`**: raises `ArgumentError` when neither `trial_seeds` nor `config.random_seed` is set.
+- **`override_strategies`**: each returned strategy must be one that the agent's group can play (`playable_A` / `playable_B`); otherwise `run_simulation` and `sample_strategy_shares` raise `ArgumentError`.
 
 ## 0.1.2
 
