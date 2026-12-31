@@ -1,5 +1,9 @@
 # Release notes
 
+## Unreleased
+
+- **`run_simulation`**: best responses are computed again only when a memory they depend on changes. The same seed gives the same trial as in 0.3.0. Matching rules and strategy overrides may change `memory`, but not `population` or `config`. The `memory` they get holds wrapper arrays, not `Matrix{Int8}`.
+
 ## 0.3.0
 
 - **`SimConfig`**: the type has four parameters, `SimConfig{O, M, T, I}`, instead of two (breaking for code that names them). Calls of `SimConfig(; ...)` written for 0.2.0 run unchanged and give the same results.

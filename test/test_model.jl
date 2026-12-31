@@ -33,6 +33,22 @@ function _remembered_payoffs(config, mem, agent, opponent, rng)
     return chosen, n_opt, saw_memory, means
 end
 
+# One trial that computes the best responses from the whole memory at every encounter.
+function _recomputed_memory(config, seed)
+    rng = Xoshiro(seed)
+    population = AgentPopulation(config, rng)
+    memory = initial_memory!(config.initial_memory, MemorySystem(config), population, config, rng)
+    payoffs, optimal = zeros(num_strategies(config)), zeros(Int, num_strategies(config))
+    for step in 1:config.steps_per_initialization
+        one, two = population.agents[collect(only(match_agents(config.matching, step, memory, population, config, rng)))]
+        play_one, _, _ = determine_strategy(memory, one, two, config, payoffs, optimal, rng)
+        play_two, _, _ = determine_strategy(memory, two, one, config, payoffs, optimal, rng)
+        _record_observation!(memory, one.id, play_two, two.group, config)
+        _record_observation!(memory, two.id, play_one, one.group, config)
+    end
+    return memory
+end
+
 @testset "Model" begin
     @testset "SimConfig" begin
         @testset "Required keywords" begin
@@ -552,6 +568,18 @@ end
         @test result.memory.group_b_memories == again.memory.group_b_memories
         @test result.memory.common_memories == again.memory.common_memories
 
+        # The kept best responses give the trial that computing them at every encounter gives.
+        lopsided = PairGame(["s1", "s2", "s3"], TEST_PAYOFF_3, [3, 1, 2], [2, 1])
+        for game in (TEST_GAME, lopsided), ratio in (0.0, 0.5, 1.0), initial_memory in (EmptyMemory(), UniformMemory())
+            kept = test_sim_config(;
+                game, num_agents = 10, group_a_size = 3, memory_length_for_group_a = 3, steps_per_initialization = 1000,
+                type_conditioning_ratio_a = ratio, type_conditioning_ratio_b = ratio, initial_memory,
+            )
+            trial = run_simulation(kept; seed = 5).memory
+            recomputed = _recomputed_memory(kept, 5)
+            @test all(getfield(trial, f) == getfield(recomputed, f) for f in fieldnames(MemorySystem))
+        end
+
         Random.seed!(12345)
         expected = rand(3)
         Random.seed!(12345)
@@ -583,6 +611,30 @@ end
             track_interval = 10,
         )
         @test callback_count[] == 10
+
+        # A callback may change the memory; the next choice reads what it left: all 1 after odd steps, all 2 after even ones.
+        rewrite = (step, mem, _cfg, _population) -> foreach(m -> fill!(m, isodd(step) ? 1 : 2), (mem.group_a_memories, mem.group_b_memories))
+        plays = Tuple{Int8, Int8}[]
+        run_simulation(
+            test_sim_config(; num_agents = 10, group_a_size = 3, strategy_override = RecordPlays(plays));
+            seed = 1, track_callback = rewrite, track_interval = 1,
+        )
+        @test plays[2:end] == [isodd(step) ? (3, 3) : (2, 2) for step in 1:99]
+
+        # So may a matching rule, before the choices of its step, and an override, after them. The override's own
+        # observation is one slot of ten, so it does not change the best responses.
+        empty!(plays)
+        run_simulation(
+            test_sim_config(; num_agents = 10, group_a_size = 3, matching = RewriteWhenMatching(), strategy_override = RecordPlays(plays));
+            seed = 1,
+        )
+        @test plays == [isodd(step) ? (3, 3) : (2, 2) for step in 1:100]
+        empty!(plays)
+        run_simulation(
+            test_sim_config(; num_agents = 10, group_a_size = 3, strategy_override = RewriteWhenOverriding(plays));
+            seed = 1,
+        )
+        @test plays[2:end] == [isodd(step) ? (3, 3) : (2, 2) for step in 1:99]
 
         no_seed = test_sim_config(num_agents = 4, group_a_size = 1, steps_per_initialization = 1)
         @test_throws ArgumentError run_simulation(no_seed)
