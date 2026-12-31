@@ -114,23 +114,24 @@ end
 """
     SimConfig(; game, num_agents, group_a_size, ...)
 
-Simulation configuration. Every model-defining keyword is required at
-construction (see the fields below). Only `strategy_override` (default
-`NoOverride()`), `matching` (default `OnePair()`), and `random_seed` (default
-`nothing`, meaning you must pass a seed to `run_simulation` / `run_batch`) may
-be omitted.
+Configuration of a run. Leaving out a required keyword raises `ArgumentError`.
 
-`type_conditioning_ratio_a` and `type_conditioning_ratio_b` are probabilities in
-`[0, 1]`. To fix the number of type-conditioning agents instead, pass
-`type_conditioning = ByCount(a, b)` and leave the two ratios out. Memories start
-empty; `initial_memory = UniformMemory()` fills them at random. `group_a_size` is the number of Group A agents (may be `0`); there is
-no `group_a_ratio` — 0.1.x rounded a ratio inside the package, which could
-shift the population by one agent (Float vs exact rational rounding) and only
-warn on odd halves at `0.5`. Pass the count you intend, e.g. `group_a_size = 6
-# 30% of 20` or `group_a_size = round(Int, 0.3 * num_agents)`. Group A must not
-be larger than Group B: `group_a_size <= num_agents ÷ 2`. `num_agents` must be
-at least 2 unless `group_a_size == 0` and Group B is nonempty
-(`group_a_size < num_agents`).
+# Required keywords
+- `game`: the `PairGame`
+- `num_agents`: population size, at least 2
+- `group_a_size`: number of Group A agents, from 0 to `num_agents ÷ 2`
+- `type_conditioning_ratio_a`, `type_conditioning_ratio_b`: probability in `[0, 1]` that an agent of the group uses type conditioning; leave both out with `ByCount`
+- `memory_length_for_group_a`, `memory_length_for_group_b`: number of observed strategies of each group that an agent remembers
+- `common_memory_length`: length of the memory of all observed strategies, which choices do not read
+- `num_initializations`: number of trials in `run_batch`
+- `steps_per_initialization`: number of steps in one trial
+
+# Optional keywords
+- `type_conditioning = ByProbability()`: which agents use type conditioning; `ByCount(a, b)` fixes their number
+- `initial_memory = EmptyMemory()`: memories at the start of a trial; `UniformMemory()` fills them at random
+- `strategy_override = NoOverride()`: rule that may replace the chosen strategies
+- `matching = OnePair()`: rule that chooses who meets in a step
+- `random_seed = nothing`: seed of the run; without it, pass `seed` to `run_simulation` or `trial_seeds` to `run_batch`
 """
 struct SimConfig{O <: StrategyOverride, M <: MatchingRule, T <: TypeConditioningRule, I <: InitialMemoryRule}
     game::PairGame
@@ -669,7 +670,7 @@ end
     override_strategies(::NoOverride, strategy1, strategy2, agent1, agent2,
                     step, memory, population, config)
 
-Return the two strategies from `determine_strategy` unchanged.
+Return the two chosen strategies unchanged.
 
 Called once per encounter. The other arguments are that encounter's trial
 state. `NoOverride` ignores them. Another `StrategyOverride` method may use
@@ -789,6 +790,11 @@ Run one trial from `seed` and return that seed, the stopping-step memory
 counts, and the memory itself. `seed` must be set via the keyword or
 `SimConfig.random_seed`; otherwise `ArgumentError`.
 This function does not test whether the process has converged.
+
+Each agent plays a best response to the mean payoff over the memory it reads.
+Strategies whose mean payoffs lie within `1e-10` of the best count as tied, and
+one of them is drawn with equal probability. If that memory is empty, a playable
+strategy is drawn with equal probability.
 
 Random choices use a trial-local `Xoshiro(seed)`; the caller's default RNG is
 not modified.
