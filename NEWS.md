@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **`run_simulation`**: best responses are computed again only when a memory they depend on changes. The same seed gives the same trial as in 0.3.0. Matching rules and strategy overrides must not change `memory`.
+- **`run_simulation`**: best responses are computed again only when a memory they depend on changes. The same seed gives the same trial as in 0.3.0. Matching rules and strategy overrides may change `memory`, but not `population` or `config`. The `memory` they get holds wrapper arrays, not `Matrix{Int8}`.
 
 ## 0.3.0
 

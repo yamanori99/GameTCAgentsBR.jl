@@ -102,6 +102,23 @@ function override_strategies(::ForceHForActingB, s1, s2, a1, _a2, _step, _mem, _
     return s1, s2
 end
 
+struct RewriteWhenMatching <: MatchingRule end
+
+function match_agents(::RewriteWhenMatching, step, memory, _population, _config, _rng)
+    foreach(m -> fill!(m, isodd(step) ? 1 : 2), (memory.group_a_memories, memory.group_b_memories))
+    return [(1, 2)]
+end
+
+struct RewriteWhenOverriding <: StrategyOverride
+    plays::Vector{Tuple{Int8, Int8}}
+end
+
+function override_strategies(rule::RewriteWhenOverriding, s1, s2, _a1, _a2, step, memory, _pop, _cfg)
+    push!(rule.plays, (s1, s2))
+    foreach(m -> fill!(m, isodd(step) ? 1 : 2), (memory.group_a_memories, memory.group_b_memories))
+    return s1, s2
+end
+
 struct RecordPlays <: StrategyOverride
     plays::Vector{Tuple{Int8, Int8}}
 end
