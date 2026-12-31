@@ -486,7 +486,7 @@ function _push_memory!(
     idx = index[agent_id]
     @inbounds changed = memories[agent_id, idx] != strategy
     @inbounds memories[agent_id, idx] = strategy
-    @inbounds index[agent_id] = mod1(idx + 1, length)
+    @inbounds index[agent_id] = idx == length ? 1 : idx + 1
     return changed
 end
 
