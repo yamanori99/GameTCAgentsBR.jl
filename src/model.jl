@@ -834,8 +834,10 @@ function run_simulation(
                 population,
                 config,
             )
-            _assert_override_playable(agent1, strategy1, config.game)
-            _assert_override_playable(agent2, strategy2, config.game)
+            if !(config.strategy_override isa NoOverride && config.matching isa OnePair)
+                _assert_override_playable(agent1, strategy1, config.game)
+                _assert_override_playable(agent2, strategy2, config.game)
+            end
 
             # Each agent records the opponent's strategy.
             if _record_observation!(memory, agent1.id, strategy2, agent2.group, config)
