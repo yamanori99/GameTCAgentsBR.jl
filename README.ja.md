@@ -48,7 +48,7 @@ julia --project=. -e 'using Pkg; Pkg.instantiate()'
 
 ## 基本的な使い方
 
-このディレクトリで `julia --project=.` として Julia を起動し、以下の各コードブロックをそれぞれ新しいセッションで実行する。
+このディレクトリで `julia --project=.` として Julia を起動し、以下のコードブロックを1つのセッションで上から順に実行する。
 
 ### 停止ステップの試行数
 
@@ -64,7 +64,7 @@ game = PairGame(
     1:3,
 )
 
-config = SimConfig(
+settings = (
     game = game,
     num_agents = 100,
     group_a_size = 30,
@@ -73,88 +73,52 @@ config = SimConfig(
     memory_length_for_group_a = 10,
     memory_length_for_group_b = 10,
     common_memory_length = 20,
-    strategy_override = NoOverride(),
-    matching = OnePair(),
-    num_initializations = 10000,
+    num_initializations = 100,
     steps_per_initialization = 10_000,
     random_seed = 42,
 )
 
-results = run_batch(config)
-println(results.b_remembers_a_trial_count)
-println(results.a_remembers_b_trial_count)
-println(results.a_remembers_a_trial_count)
-println(results.b_remembers_b_trial_count)
+results = run_batch(SimConfig(; settings...))
+println(results.b_remembers_a_trial_count)  # A が B に出した戦略
+println(results.a_remembers_b_trial_count)  # B が A に出した戦略
+println(results.a_remembers_a_trial_count)  # A 同士
+println(results.b_remembers_b_trial_count)  # B 同士
 ```
 
-最後の出力は、上から、A が B へ出した戦略、B が A へ出した戦略、A間の戦略、B間の戦略。
-それぞれ `game.labels` の順（ここでは L, M, H）の試行数の `Vector{Int}` で出力される。
+各行は `game.labels` の順 (ここでは L, M, H) の試行数である。
 1試行が複数の戦略に数えられることがあるため、各行の合計は `num_initializations` を超えることがある。
-記憶は決まった停止ステップで読み、集団がもう変化しない状態に達したかどうかは調べない。各試行を1つの終端に割り当てることも、このパッケージでは行わない。
+停止ステップで集団の変化が止まっているかどうかは調べない。
 
 ### 1試行の軌跡を追跡する
 
-途中の次の戦略のシェアは、`track_callback` から `sample_strategy_shares` を呼んで記録する。
-この系列だけでは収束や吸引域を示さない。
+`track_callback` は `track_interval` ステップごとに呼ばれる。ここでは、A が B に対して次に出す戦略のシェアを表示する。
 
 ```julia
-using GameTCAgentsBR
 using Random
 
-game = PairGame(
-    ["L", "M", "H"],
-    [4.5 4.5 4.5; 5.0 5.0 0.0; 5.5 0.0 0.0],
-    1:3,
-    1:3,
-)
-
-config = SimConfig(
-    game = game,
-    num_agents = 100,
-    group_a_size = 30,
-    type_conditioning_ratio_a = 1.0,
-    type_conditioning_ratio_b = 1.0,
-    memory_length_for_group_a = 10,
-    memory_length_for_group_b = 10,
-    common_memory_length = 20,
-    strategy_override = NoOverride(),
-    matching = OnePair(),
-    num_initializations = 1,
-    steps_per_initialization = 1_000,
-    random_seed = 42,
-)
-
-path = NamedTuple[]
-rng = Xoshiro(config.random_seed)
+config = SimConfig(; settings..., steps_per_initialization = 1_000)
+rng = Xoshiro(42)
 function record(step, memory, config, population)
     shares = sample_strategy_shares(memory, config, population, rng; step)
-    push!(path, (; step, shares...))
+    println(step, " ", shares.group_a_against_group_b)
 end
-run_simulation(config; seed = config.random_seed, track_callback = record, track_interval = 100)
-for sample in path
-    println(sample.step, " ", sample.group_a_against_group_b)
-end
+run_simulation(config; track_callback = record, track_interval = 100)
 ```
 
 ### ゲームの定義
 
-上の例は、両グループがすべての戦略を出せる設定である。`U[i, j]` は、戦略 `i` を出した人が戦略 `j` からもらう点数である。名前は結果ベクトルの順であり、戦略を選ぶ計算には使わない。
+`U[i, j]` は、戦略 `i` が戦略 `j` に対して得る利得である。ラベルは表示にのみ使う。最後の2つの引数は、A と B がそれぞれ出せる戦略である。
 
-B を戦略の一部だけに制限できる（例: 3 番目を出さない）。`U` は `3 × 3` のままである。
+B が H を出せない場合:
 
 ```julia
-U = [
-    4.5 4.5 4.5
-    5.0 5.0 0.0
-    5.5 0.0 0.0
-]
-game = PairGame(["L", "M", "H"], U, [1, 2, 3], [1, 2])
+PairGame(["L", "M", "H"], game.U, 1:3, 1:2)
 ```
 
-A が出すのは戦略の添字 1、2、3 で、B が出すのは添字 4 と 5 である。これは戦略の個数ではない。`U` は `5 × 5` で、左上は A 同士、右上は A が B に向ける点数、左下は B が A に向ける点数、右下は B 同士である。
+A が戦略1から3、B が戦略4と5を出す場合:
 
 ```julia
-game = PairGame(
+PairGame(
     ["a", "b", "c", "d", "e"],
     [
         1.0 0.0 0.0 0.2 0.2
@@ -168,241 +132,76 @@ game = PairGame(
 )
 ```
 
-## `demo/`
-
-`demo/run.jl` は、どのケースもエージェント20、5000ステップとし、ケースごとに固定の `random_seed` を設定している (`--seed N` で上書きできる)。
-
-`julia --project=demo demo/run.jl` を引数なしで実行すると、usage を stderr に出力して終了コード 2 で終了する。ケースとモードを渡す (例: `julia --project=demo demo/run.jl l45 counts`)。
-
-位置引数は `[case] [mode]` で、省略時はそれぞれ `l45` と `counts` である。ケースは `l40one`、次に `l40`、その後 `l05` から `l45` までで、`l40` は繰り返さない (ナッシュ要求の `L = 0.5 … 4.5`)。軌跡モードは `traj` のみ (`trajectory` は不可)。
-
-`l40one` は `l40` と同じで、`group_a_size = 0`（全員が Group B）である。
-
-`counts` は、停止ステップの記憶に各戦略が現れた試行を数える。`traj` は、1 試行からサンプリングした次の戦略のシェアを示す。一集団のケースが描くのは、その集団の集団内系列だけである。
-
-軌跡のオプション: `--samples N` (目標サンプル数、既定 200)、`--steps N`、`--seed N`。
-
 ## エージェントのマッチングルールを操作する
 
-### 例1 `Round`
+`MatchingRule` のサブタイプと、1ステップ分の組を返す `match_agents` のメソッドを定義する。
 
-1ステップで全員を組にする。人数が奇数なら、そのステップの1人は遭遇しない。`Round` はパッケージには無く、この場で足す。
+`Round` は1ステップで全員を組にする。人数が奇数なら、1人は遭遇しない。
 
 ```julia
-using GameTCAgentsBR
-using Random
-import GameTCAgentsBR: match_agents
-
 struct Round <: MatchingRule end
 
-function match_agents(::Round, _step, _memory, population, _config, rng)
+function GameTCAgentsBR.match_agents(::Round, _step, _memory, population, _config, rng)
     order = randperm(rng, length(population.agents))
-    n_pairs = length(order) ÷ 2
-    pairs = Vector{Tuple{Int,Int}}(undef, n_pairs)
-    for i in 1:n_pairs
-        pairs[i] = (order[2i - 1], order[2i])
-    end
-    return pairs
+    return [(order[i], order[i + 1]) for i in 1:2:(length(order) - 1)]
 end
 
-game = PairGame(
-    ["L", "M", "H"],
-    [4.5 4.5 4.5; 5.0 5.0 0.0; 5.5 0.0 0.0],
-    1:3,
-    1:3,
-)
-
-config = SimConfig(
-    game = game,
-    num_agents = 100,
-    group_a_size = 30,
-    type_conditioning_ratio_a = 1.0,
-    type_conditioning_ratio_b = 1.0,
-    memory_length_for_group_a = 10,
-    memory_length_for_group_b = 10,
-    common_memory_length = 20,
-    strategy_override = NoOverride(),
-    matching = Round(),
-    num_initializations = 100,
-    steps_per_initialization = 10_000,
-    random_seed = 42,
-)
-
-results = run_batch(config)
-println(results.b_remembers_a_trial_count)
-println(results.a_remembers_b_trial_count)
-println(results.a_remembers_a_trial_count)
-println(results.b_remembers_b_trial_count)
+results = run_batch(SimConfig(; settings..., matching = Round()))
 ```
 
-### 例2 `SameGroupBias`
-
-同じ集団と確率 0.8 で組にする。希望したプールが空のとき（例: `group_a_size = 0` で同集団優先）は、もう一方へ黙って切り替えず `ArgumentError` を出す。フォールバックが必要なら独自のルールで明示する。
+`SameGroupBias` は、与えた確率で同じ集団から相手を選ぶ。
 
 ```julia
-using GameTCAgentsBR
-using Random
-import GameTCAgentsBR: match_agents
-
 struct SameGroupBias <: MatchingRule
     probability::Float64
 end
 
-function match_agents(rule::SameGroupBias, _step, _memory, population, _config, rng)
+function GameTCAgentsBR.match_agents(rule::SameGroupBias, _step, _memory, population, _config, rng)
     agents = population.agents
-    n = length(agents)
-    a1 = rand(rng, 1:n)
-    same = Int[]
-    other = Int[]
-    for i in 1:n
-        i == a1 && continue
-        if agents[i].group == agents[a1].group
-            push!(same, i)
-        else
-            push!(other, i)
-        end
-    end
-    prefer_same = rand(rng) < rule.probability
-    pool = prefer_same ? same : other
-    isempty(pool) &&
-        throw(ArgumentError(
-            "SameGroupBias: no partner in the $(prefer_same ? "same" : "other")-group pool; " *
-                "use group_a_size > 0 with both groups populated, or add an explicit fallback",
-        ))
+    a1 = rand(rng, 1:length(agents))
+    same = rand(rng) < rule.probability
+    pool = [a.id for a in agents if a.id != a1 && (a.group == agents[a1].group) == same]
+    isempty(pool) && throw(ArgumentError("SameGroupBias: no partner in the chosen group"))
     return [(a1, rand(rng, pool))]
 end
 
-game = PairGame(
-    ["L", "M", "H"],
-    [4.5 4.5 4.5; 5.0 5.0 0.0; 5.5 0.0 0.0],
-    1:3,
-    1:3,
-)
-
-config = SimConfig(
-    game = game,
-    num_agents = 100,
-    group_a_size = 30,
-    type_conditioning_ratio_a = 1.0,
-    type_conditioning_ratio_b = 1.0,
-    memory_length_for_group_a = 10,
-    memory_length_for_group_b = 10,
-    common_memory_length = 20,
-    strategy_override = NoOverride(),
-    matching = SameGroupBias(0.8),
-    num_initializations = 100,
-    steps_per_initialization = 10_000,
-    random_seed = 42,
-)
-
-results = run_batch(config)
-println(results.b_remembers_a_trial_count)
-println(results.a_remembers_b_trial_count)
-println(results.a_remembers_a_trial_count)
-println(results.b_remembers_b_trial_count)
+results = run_batch(SimConfig(; settings..., matching = SameGroupBias(0.8)))
 ```
 
 ## エージェントの行動ルールを操作する
 
-空でない記憶への最良反応であり、空なら一様に引く。そのあとで出す戦略は、`strategy_override` で意思決定ルールを変更、操作することもできる。
+エージェントは記憶への最良反応を出し、その記憶が空なら一様に引く。選ばれた戦略を置き換えるには、`StrategyOverride` のサブタイプと `override_strategies` のメソッドを定義する。返す戦略は、そのエージェントの集団が出せるものでなければならない。
 
-### 例 `PlayMWhenEmpty`
-
-`override_strategies` にメソッドを足し、`strategy_override` に渡す。呼ばれるメソッドは第一引数の型でディスパッチされる。こういった変更を加えない場合は、`NoOverride` にしておく。
-
-置き換え後の戦略は、そのエージェントのプレイ可能集合（`playable_A` / `playable_B`）に含まれている必要がある。制限付きゲームでは `play_a` / `play_b` を守ること。違反すると `run_simulation` は `ArgumentError` を出す。
-
-下の例は、相手について読むメモリが空のとき、 M (`2`) を出す操作をしたもの。空スロットは `Int8(-1)` である。
+`PlayMWhenEmpty` は、相手について読む記憶が空のとき M (`2`) を出す。空スロットは `-1` である。
 
 ```julia
-using GameTCAgentsBR
-import GameTCAgentsBR: override_strategies
-
 struct PlayMWhenEmpty <: StrategyOverride end
 
-function row_has_observation(memory, agent, opponent)
-    if agent.uses_type_conditioning
-        row = if opponent.group == GROUP_A
-            memory.group_a_memories[agent.id, :]
-        else
-            memory.group_b_memories[agent.id, :]
-        end
-        return any(!=(Int8(-1)), row)
-    end
-    return any(!=(Int8(-1)), memory.group_a_memories[agent.id, :]) ||
-        any(!=(Int8(-1)), memory.group_b_memories[agent.id, :])
+function reads_nothing(memory, agent, opponent)
+    a = memory.group_a_memories[agent.id, :]
+    b = memory.group_b_memories[agent.id, :]
+    slots = !agent.uses_type_conditioning ? [a; b] : opponent.group == GROUP_A ? a : b
+    return all(==(-1), slots)
 end
 
-function override_strategies(::PlayMWhenEmpty, strategy1, strategy2, agent1, agent2,
-        step, memory, population, config)
-    if !row_has_observation(memory, agent1, agent2)
-        strategy1 = Int8(2)
-    end
-    if !row_has_observation(memory, agent2, agent1)
-        strategy2 = Int8(2)
-    end
+function GameTCAgentsBR.override_strategies(
+        ::PlayMWhenEmpty, strategy1, strategy2, agent1, agent2, _step, memory, _population, _config,
+    )
+    reads_nothing(memory, agent1, agent2) && (strategy1 = Int8(2))
+    reads_nothing(memory, agent2, agent1) && (strategy2 = Int8(2))
     return strategy1, strategy2
 end
 
-game = PairGame(
-    ["L", "M", "H"],
-    [4.5 4.5 4.5; 5.0 5.0 0.0; 5.5 0.0 0.0],
-    1:3,
-    1:3,
-)
-
-config = SimConfig(
-    game = game,
-    num_agents = 100,
-    group_a_size = 30,
-    type_conditioning_ratio_a = 1.0,
-    type_conditioning_ratio_b = 1.0,
-    memory_length_for_group_a = 10,
-    memory_length_for_group_b = 10,
-    common_memory_length = 20,
-    strategy_override = PlayMWhenEmpty(),
-    matching = OnePair(),
-    num_initializations = 100,
-    steps_per_initialization = 10_000,
-    random_seed = 42,
-)
-
-results = run_batch(config)
-println(results.b_remembers_a_trial_count)
-println(results.a_remembers_b_trial_count)
-println(results.a_remembers_a_trial_count)
-println(results.b_remembers_b_trial_count)
+results = run_batch(SimConfig(; settings..., strategy_override = PlayMWhenEmpty()))
 ```
 
-同じ `PlayMWhenEmpty` 定義のまま、1試行の途中で次の戦略のシェアを記録する:
+## `demo/`
 
-```julia
-track_config = SimConfig(
-    game = game,
-    num_agents = 100,
-    group_a_size = 30,
-    type_conditioning_ratio_a = 1.0,
-    type_conditioning_ratio_b = 1.0,
-    memory_length_for_group_a = 10,
-    memory_length_for_group_b = 10,
-    common_memory_length = 20,
-    strategy_override = PlayMWhenEmpty(),
-    matching = OnePair(),
-    num_initializations = 1,
-    steps_per_initialization = 1_000,
-    random_seed = 42,
-)
+`demo/run.jl` は、L が0.5から4.5のナッシュ要求ゲームを、エージェント20、5000ステップで実行する。`counts` は試行数を表示し、`traj` は1試行の途中のシェアを描く。
 
-path = NamedTuple[]
-rng = Xoshiro(track_config.random_seed)
-function record(step, memory, config, population)
-    shares = sample_strategy_shares(memory, config, population, rng; step)
-    push!(path, (; step, shares...))
-end
-run_simulation(track_config; seed = track_config.random_seed, track_callback = record, track_interval = 100)
-for sample in path
-    println(sample.step, " ", sample.group_a_against_group_b)
-end
+```bash
+julia --project=demo demo/run.jl l45 counts
+julia --project=demo demo/run.jl --help
 ```
 
 ## テスト
@@ -413,8 +212,6 @@ julia --project=. -e 'using Pkg; Pkg.test()'
 ```
 
 ## 文献
-
-このドキュメントと、`src/GameTCAgentsBR.jl` のモジュール文書に書いてある。
 
 1. O'Connor, C. (2017). The cultural Red King effect. *The Journal of Mathematical Sociology*, 41(3), 155–171. [https://doi.org/10.1080/0022250X.2017.1335723](https://doi.org/10.1080/0022250X.2017.1335723)
 2. O'Connor, C. (2019). *The Origins of Unfairness: Social Categories and Cultural Evolution*. Oxford University Press.
