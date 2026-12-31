@@ -1,8 +1,8 @@
 # Release notes
 
-## Unreleased
+## 0.4.0
 
-- **`run_simulation`**: best responses are computed again only when a memory they depend on changes. The same seed gives the same trial as in 0.3.0. Matching rules and strategy overrides may change `memory`, but not `population` or `config`. The `memory` they get holds wrapper arrays, not `Matrix{Int8}`.
+- **`run_simulation`**: best responses are computed again only when a memory they depend on changes. The same seed gives the same trial as in 0.3.0. Matching rules and strategy overrides may change `memory`, but not `population` or `config`. The `memory` they get holds wrapper arrays, not `Matrix{Int8}`. A write position out of range raises a `BoundsError`.
 - **`match_agents`**: the method for `OnePair` returns a tuple holding the pair, not a `Vector`. Custom matching rules may still return a `Vector`.
 - **`MemorySystem`**: the type has two parameters, `MemorySystem{M, V}`, instead of none. `MemorySystem(config)` and methods that take a `MemorySystem` work as before.
 - **`demo/run.jl`**: the cases run 10,000 steps per trial instead of 5,000.
