@@ -68,7 +68,7 @@ end
         @test reference.memory_length_for_group_b == 10
         @test reference.common_memory_length == 20
         @test reference.num_initializations == 10_000
-        @test reference.steps_per_initialization == 5_000
+        @test reference.steps_per_initialization == 10_000
     end
 
     @testset "CLI parsing" begin
@@ -129,6 +129,28 @@ end
         counts_default = DemoOptions(:l45, false, 200, nothing, nothing, false)
         @test _trial_seeds(config, counts_default) ==
             rand(Random.Xoshiro(45_001), Int, config.num_initializations)
+    end
+
+    @testset "rebuilding keeps every setting" begin
+        _, base = _demo_setup(:l45)
+        settings = (;
+            game = base.game,
+            num_agents = 20,
+            group_a_size = 6,
+            memory_length_for_group_a = 10,
+            memory_length_for_group_b = 10,
+            common_memory_length = 20,
+            num_initializations = 2,
+            steps_per_initialization = 20,
+            random_seed = 1,
+        )
+        config = SimConfig(; settings..., type_conditioning = ByCount(3, 7), initial_memory = UniformMemory())
+        rebuilt = _rebuild_config(config; steps_per_initialization = 40)
+        @test rebuilt.steps_per_initialization == 40
+        for field in fieldnames(SimConfig)
+            field === :steps_per_initialization && continue
+            @test getfield(rebuilt, field) === getfield(config, field)
+        end
     end
 
     @testset "configuration and results IO" begin

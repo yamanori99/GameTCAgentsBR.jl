@@ -45,15 +45,19 @@ function _rebuild_config(
         steps_per_initialization = config.steps_per_initialization,
         random_seed = config.random_seed,
     )
+    # `ByCount` sets the ratios itself, and `SimConfig` refuses them beside it.
+    by_count = config.type_conditioning isa ByCount
     return SimConfig(;
         game = config.game,
         num_agents = config.num_agents,
         group_a_size = config.group_a_size,
-        type_conditioning_ratio_a = config.type_conditioning_ratio_a,
-        type_conditioning_ratio_b = config.type_conditioning_ratio_b,
+        type_conditioning = config.type_conditioning,
+        type_conditioning_ratio_a = by_count ? missing : config.type_conditioning_ratio_a,
+        type_conditioning_ratio_b = by_count ? missing : config.type_conditioning_ratio_b,
         memory_length_for_group_a = config.memory_length_for_group_a,
         memory_length_for_group_b = config.memory_length_for_group_b,
         common_memory_length = config.common_memory_length,
+        initial_memory = config.initial_memory,
         strategy_override = config.strategy_override,
         matching = config.matching,
         num_initializations = num_initializations,
@@ -77,15 +81,17 @@ function _demo_setup(case::Symbol)
             game = game,
             num_agents = 20,
             group_a_size = 0, # 0 of 20 (one-group run)
+            type_conditioning = ByProbability(),
             type_conditioning_ratio_a = 1.0,
             type_conditioning_ratio_b = 1.0,
             memory_length_for_group_a = 10,
             memory_length_for_group_b = 10,
             common_memory_length = 20,
+            initial_memory = EmptyMemory(),
             strategy_override = NoOverride(),
             matching = OnePair(),
             num_initializations = 10_000,
-            steps_per_initialization = 5_000,
+            steps_per_initialization = 10_000,
             random_seed = 40_010,
         )
     elseif case == :l05
@@ -101,15 +107,17 @@ function _demo_setup(case::Symbol)
             game = game,
             num_agents = 20,
             group_a_size = 6, # 30% of 20
+            type_conditioning = ByProbability(),
             type_conditioning_ratio_a = 1.0,
             type_conditioning_ratio_b = 1.0,
             memory_length_for_group_a = 10,
             memory_length_for_group_b = 10,
             common_memory_length = 20,
+            initial_memory = EmptyMemory(),
             strategy_override = NoOverride(),
             matching = OnePair(),
             num_initializations = 10_000,
-            steps_per_initialization = 5_000,
+            steps_per_initialization = 10_000,
             random_seed = 5_001,
         )
     elseif case == :l10
@@ -125,15 +133,17 @@ function _demo_setup(case::Symbol)
             game = game,
             num_agents = 20,
             group_a_size = 6, # 30% of 20
+            type_conditioning = ByProbability(),
             type_conditioning_ratio_a = 1.0,
             type_conditioning_ratio_b = 1.0,
             memory_length_for_group_a = 10,
             memory_length_for_group_b = 10,
             common_memory_length = 20,
+            initial_memory = EmptyMemory(),
             strategy_override = NoOverride(),
             matching = OnePair(),
             num_initializations = 10_000,
-            steps_per_initialization = 5_000,
+            steps_per_initialization = 10_000,
             random_seed = 10_001,
         )
     elseif case == :l15
@@ -149,15 +159,17 @@ function _demo_setup(case::Symbol)
             game = game,
             num_agents = 20,
             group_a_size = 6, # 30% of 20
+            type_conditioning = ByProbability(),
             type_conditioning_ratio_a = 1.0,
             type_conditioning_ratio_b = 1.0,
             memory_length_for_group_a = 10,
             memory_length_for_group_b = 10,
             common_memory_length = 20,
+            initial_memory = EmptyMemory(),
             strategy_override = NoOverride(),
             matching = OnePair(),
             num_initializations = 10_000,
-            steps_per_initialization = 5_000,
+            steps_per_initialization = 10_000,
             random_seed = 15_001,
         )
     elseif case == :l20
@@ -173,15 +185,17 @@ function _demo_setup(case::Symbol)
             game = game,
             num_agents = 20,
             group_a_size = 6, # 30% of 20
+            type_conditioning = ByProbability(),
             type_conditioning_ratio_a = 1.0,
             type_conditioning_ratio_b = 1.0,
             memory_length_for_group_a = 10,
             memory_length_for_group_b = 10,
             common_memory_length = 20,
+            initial_memory = EmptyMemory(),
             strategy_override = NoOverride(),
             matching = OnePair(),
             num_initializations = 10_000,
-            steps_per_initialization = 5_000,
+            steps_per_initialization = 10_000,
             random_seed = 20_001,
         )
     elseif case == :l25
@@ -197,15 +211,17 @@ function _demo_setup(case::Symbol)
             game = game,
             num_agents = 20,
             group_a_size = 6, # 30% of 20
+            type_conditioning = ByProbability(),
             type_conditioning_ratio_a = 1.0,
             type_conditioning_ratio_b = 1.0,
             memory_length_for_group_a = 10,
             memory_length_for_group_b = 10,
             common_memory_length = 20,
+            initial_memory = EmptyMemory(),
             strategy_override = NoOverride(),
             matching = OnePair(),
             num_initializations = 10_000,
-            steps_per_initialization = 5_000,
+            steps_per_initialization = 10_000,
             random_seed = 25_001,
         )
     elseif case == :l30
@@ -221,15 +237,17 @@ function _demo_setup(case::Symbol)
             game = game,
             num_agents = 20,
             group_a_size = 6, # 30% of 20
+            type_conditioning = ByProbability(),
             type_conditioning_ratio_a = 1.0,
             type_conditioning_ratio_b = 1.0,
             memory_length_for_group_a = 10,
             memory_length_for_group_b = 10,
             common_memory_length = 20,
+            initial_memory = EmptyMemory(),
             strategy_override = NoOverride(),
             matching = OnePair(),
             num_initializations = 10_000,
-            steps_per_initialization = 5_000,
+            steps_per_initialization = 10_000,
             random_seed = 30_001,
         )
     elseif case == :l35
@@ -245,15 +263,17 @@ function _demo_setup(case::Symbol)
             game = game,
             num_agents = 20,
             group_a_size = 6, # 30% of 20
+            type_conditioning = ByProbability(),
             type_conditioning_ratio_a = 1.0,
             type_conditioning_ratio_b = 1.0,
             memory_length_for_group_a = 10,
             memory_length_for_group_b = 10,
             common_memory_length = 20,
+            initial_memory = EmptyMemory(),
             strategy_override = NoOverride(),
             matching = OnePair(),
             num_initializations = 10_000,
-            steps_per_initialization = 5_000,
+            steps_per_initialization = 10_000,
             random_seed = 35_001,
         )
     elseif case == :l40
@@ -269,15 +289,17 @@ function _demo_setup(case::Symbol)
             game = game,
             num_agents = 20,
             group_a_size = 6, # 30% of 20
+            type_conditioning = ByProbability(),
             type_conditioning_ratio_a = 1.0,
             type_conditioning_ratio_b = 1.0,
             memory_length_for_group_a = 10,
             memory_length_for_group_b = 10,
             common_memory_length = 20,
+            initial_memory = EmptyMemory(),
             strategy_override = NoOverride(),
             matching = OnePair(),
             num_initializations = 10_000,
-            steps_per_initialization = 5_000,
+            steps_per_initialization = 10_000,
             random_seed = 40_001,
         )
     elseif case == :l45
@@ -293,15 +315,17 @@ function _demo_setup(case::Symbol)
             game = game,
             num_agents = 20,
             group_a_size = 6, # 30% of 20
+            type_conditioning = ByProbability(),
             type_conditioning_ratio_a = 1.0,
             type_conditioning_ratio_b = 1.0,
             memory_length_for_group_a = 10,
             memory_length_for_group_b = 10,
             common_memory_length = 20,
+            initial_memory = EmptyMemory(),
             strategy_override = NoOverride(),
             matching = OnePair(),
             num_initializations = 10_000,
-            steps_per_initialization = 5_000,
+            steps_per_initialization = 10_000,
             random_seed = 45_001,
         )
     else

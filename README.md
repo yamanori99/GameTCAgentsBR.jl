@@ -333,7 +333,7 @@ println(results.b_remembers_b_trial_count)  # within B
 
 ## `demo/`
 
-`demo/run.jl` runs Nash demand games (L from 0.5 to 4.5) with 20 agents and 5000 steps. `counts` prints trial counts, and `traj` plots strategy shares over a single trial.
+`demo/run.jl` runs Nash demand games (L from 0.5 to 4.5) with 20 agents and 10,000 steps. `counts` prints trial counts, and `traj` plots strategy shares over a single trial.
 
 ```bash
 julia --project=demo demo/run.jl l45 counts
