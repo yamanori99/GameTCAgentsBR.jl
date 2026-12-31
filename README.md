@@ -48,7 +48,7 @@ julia --project=. -e 'using Pkg; Pkg.instantiate()'
 
 ## Basic use
 
-Start Julia in the repository root with `julia --project=.` and run the code blocks below in order within a single session.
+Start Julia in the repository root with `julia --project=.` and run each code block below in a fresh session.
 
 ### Trial counts at the stopping step
 
@@ -64,21 +64,25 @@ game = PairGame(
     1:3,
 )
 
-settings = (
+config = SimConfig(
     game = game,
     num_agents = 100,
     group_a_size = 30,
+    type_conditioning = ByProbability(),
     type_conditioning_ratio_a = 1.0,
     type_conditioning_ratio_b = 1.0,
     memory_length_for_group_a = 10,
     memory_length_for_group_b = 10,
     common_memory_length = 20,
+    initial_memory = EmptyMemory(),
+    strategy_override = NoOverride(),
+    matching = OnePair(),
     num_initializations = 10_000,
     steps_per_initialization = 50_000,
     random_seed = 42,
 )
 
-results = run_batch(SimConfig(; settings...))
+results = run_batch(config)
 println(results.b_remembers_a_trial_count)  # played by A against B
 println(results.a_remembers_b_trial_count)  # played by B against A
 println(results.a_remembers_a_trial_count)  # within A
@@ -94,15 +98,40 @@ Because several strategies can remain in memory in a single trial, a line's tota
 `track_callback` runs every `track_interval` steps. Here it prints the shares of the strategies that Group A would play next against Group B.
 
 ```julia
+using GameTCAgentsBR
 using Random
 
-config = SimConfig(; settings..., steps_per_initialization = 10_000)
-rng = Xoshiro(42)
+game = PairGame(
+    ["L", "M", "H"],
+    [4.5 4.5 4.5; 5.0 5.0 0.0; 5.5 0.0 0.0],
+    1:3,
+    1:3,
+)
+
+config = SimConfig(
+    game = game,
+    num_agents = 100,
+    group_a_size = 30,
+    type_conditioning = ByProbability(),
+    type_conditioning_ratio_a = 1.0,
+    type_conditioning_ratio_b = 1.0,
+    memory_length_for_group_a = 10,
+    memory_length_for_group_b = 10,
+    common_memory_length = 20,
+    initial_memory = EmptyMemory(),
+    strategy_override = NoOverride(),
+    matching = OnePair(),
+    num_initializations = 1,
+    steps_per_initialization = 10_000,
+    random_seed = 42,
+)
+
+rng = Xoshiro(config.random_seed)
 function record(step, memory, config, population)
     shares = sample_strategy_shares(memory, config, population, rng; step)
     println(step, " ", shares.group_a_against_group_b)
 end
-run_simulation(config; track_callback = record, track_interval = 1_000)
+run_simulation(config; seed = config.random_seed, track_callback = record, track_interval = 1_000)
 ```
 
 ### Game definitions
@@ -112,13 +141,26 @@ run_simulation(config; track_callback = record, track_interval = 1_000)
 Here B cannot play H:
 
 ```julia
-PairGame(["L", "M", "H"], game.U, 1:3, 1:2)
+using GameTCAgentsBR
+
+game = PairGame(
+    ["L", "M", "H"],
+    [
+        4.5 4.5 4.5
+        5.0 5.0 0.0
+        5.5 0.0 0.0
+    ],
+    1:3,
+    1:2,
+)
 ```
 
 Here A plays strategies 1 to 3 and B plays 4 and 5:
 
 ```julia
-PairGame(
+using GameTCAgentsBR
+
+game = PairGame(
     ["a", "b", "c", "d", "e"],
     [
         1.0 0.0 0.0 0.2 0.2
@@ -139,6 +181,9 @@ To customize matching, define a subtype of `MatchingRule` and a method of `match
 `Round` pairs the entire population in each step; if the population size is odd, one agent sits out. Here each step has 50 encounters, so the number of steps is divided by 50 to keep the total number of encounters the same:
 
 ```julia
+using GameTCAgentsBR
+using Random
+
 struct Round <: MatchingRule end
 
 function GameTCAgentsBR.match_agents(::Round, _step, _memory, population, _config, rng)
@@ -146,12 +191,43 @@ function GameTCAgentsBR.match_agents(::Round, _step, _memory, population, _confi
     return [(order[i], order[i + 1]) for i in 1:2:(length(order) - 1)]
 end
 
-results = run_batch(SimConfig(; settings..., steps_per_initialization = 1_000, matching = Round()))
+game = PairGame(
+    ["L", "M", "H"],
+    [4.5 4.5 4.5; 5.0 5.0 0.0; 5.5 0.0 0.0],
+    1:3,
+    1:3,
+)
+
+config = SimConfig(
+    game = game,
+    num_agents = 100,
+    group_a_size = 30,
+    type_conditioning = ByProbability(),
+    type_conditioning_ratio_a = 1.0,
+    type_conditioning_ratio_b = 1.0,
+    memory_length_for_group_a = 10,
+    memory_length_for_group_b = 10,
+    common_memory_length = 20,
+    initial_memory = EmptyMemory(),
+    strategy_override = NoOverride(),
+    matching = Round(),
+    num_initializations = 10_000,
+    steps_per_initialization = 1_000,
+    random_seed = 42,
+)
+
+results = run_batch(config)
+println(results.b_remembers_a_trial_count)  # played by A against B
+println(results.a_remembers_b_trial_count)  # played by B against A
+println(results.a_remembers_a_trial_count)  # within A
+println(results.b_remembers_b_trial_count)  # within B
 ```
 
 `SameGroupBias` picks the opponent from the same group with a given probability:
 
 ```julia
+using GameTCAgentsBR
+
 struct SameGroupBias <: MatchingRule
     probability::Float64
 end
@@ -165,7 +241,36 @@ function GameTCAgentsBR.match_agents(rule::SameGroupBias, _step, _memory, popula
     return [(a1, rand(rng, pool))]
 end
 
-results = run_batch(SimConfig(; settings..., matching = SameGroupBias(0.8)))
+game = PairGame(
+    ["L", "M", "H"],
+    [4.5 4.5 4.5; 5.0 5.0 0.0; 5.5 0.0 0.0],
+    1:3,
+    1:3,
+)
+
+config = SimConfig(
+    game = game,
+    num_agents = 100,
+    group_a_size = 30,
+    type_conditioning = ByProbability(),
+    type_conditioning_ratio_a = 1.0,
+    type_conditioning_ratio_b = 1.0,
+    memory_length_for_group_a = 10,
+    memory_length_for_group_b = 10,
+    common_memory_length = 20,
+    initial_memory = EmptyMemory(),
+    strategy_override = NoOverride(),
+    matching = SameGroupBias(0.8),
+    num_initializations = 10_000,
+    steps_per_initialization = 50_000,
+    random_seed = 42,
+)
+
+results = run_batch(config)
+println(results.b_remembers_a_trial_count)  # played by A against B
+println(results.a_remembers_b_trial_count)  # played by B against A
+println(results.a_remembers_a_trial_count)  # within A
+println(results.b_remembers_b_trial_count)  # within B
 ```
 
 ## Change an agent's behavior rule
@@ -175,6 +280,8 @@ By default, an agent plays a best response to its memory, or chooses uniformly a
 `PlayMWhenEmpty` plays M (`2`) whenever the memory that the agent reads for the current opponent is empty. Empty slots hold `-1`.
 
 ```julia
+using GameTCAgentsBR
+
 struct PlayMWhenEmpty <: StrategyOverride end
 
 function reads_nothing(memory, agent, opponent)
@@ -192,7 +299,36 @@ function GameTCAgentsBR.override_strategies(
     return strategy1, strategy2
 end
 
-results = run_batch(SimConfig(; settings..., strategy_override = PlayMWhenEmpty()))
+game = PairGame(
+    ["L", "M", "H"],
+    [4.5 4.5 4.5; 5.0 5.0 0.0; 5.5 0.0 0.0],
+    1:3,
+    1:3,
+)
+
+config = SimConfig(
+    game = game,
+    num_agents = 100,
+    group_a_size = 30,
+    type_conditioning = ByProbability(),
+    type_conditioning_ratio_a = 1.0,
+    type_conditioning_ratio_b = 1.0,
+    memory_length_for_group_a = 10,
+    memory_length_for_group_b = 10,
+    common_memory_length = 20,
+    initial_memory = EmptyMemory(),
+    strategy_override = PlayMWhenEmpty(),
+    matching = OnePair(),
+    num_initializations = 10_000,
+    steps_per_initialization = 50_000,
+    random_seed = 42,
+)
+
+results = run_batch(config)
+println(results.b_remembers_a_trial_count)  # played by A against B
+println(results.a_remembers_b_trial_count)  # played by B against A
+println(results.a_remembers_a_trial_count)  # within A
+println(results.b_remembers_b_trial_count)  # within B
 ```
 
 ## `demo/`
