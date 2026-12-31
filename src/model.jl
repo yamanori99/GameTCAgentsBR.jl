@@ -718,13 +718,13 @@ function _assert_override_playable(agent::Agent, strategy::Int8, game::PairGame)
 end
 
 """
-    match_agents(::OnePair, step, memory, population, config, rng) -> Vector{Tuple{Int,Int}}
+    match_agents(::OnePair, step, memory, population, config, rng) -> Tuple{Tuple{Int,Int}}
 
 One pair of distinct agent indices, drawn uniformly with `rng`.
 
 Called once per step. The other arguments are that step's trial state.
 `OnePair` ignores them. Another `MatchingRule` method may use them and return
-the pairs for that step.
+the pairs for that step, as a `Vector` or any other iterable.
 """
 function match_agents(
         ::OnePair,
@@ -738,7 +738,7 @@ function match_agents(
     a1 = rand(rng, 1:n)
     temp = rand(rng, 1:(n - 1))
     a2 = temp >= a1 ? temp + 1 : temp
-    return [(a1, a2)]
+    return ((a1, a2),)
 end
 
 # Slot counts from `count_final_strategies` (one `Vector{Int}` per observer/actor pair).
