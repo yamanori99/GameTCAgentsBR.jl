@@ -13,7 +13,7 @@ Each agent records opponents' strategies in a finite memory and can keep separat
 In each encounter, the agent plays a best response to that memory.
 
 > [!NOTE]
-> This package generalizes and extends the simulation code of O'Connor (2017); see that paper for background.
+> This package generalizes and extends the model of O'Connor (2017); see that paper for background.
 > It accepts any `PairGame` payoff matrix and includes a CLI demo (`demo/run.jl`) of Nash demand games that correspond to settings in the literature.
 
 ## Simulation procedure
@@ -348,6 +348,8 @@ julia --project=. -e 'using Pkg; Pkg.test()'
 ```
 
 ## References
+
+If you use this package, please also cite the works below.
 
 1. O'Connor, C. (2017). The cultural Red King effect. *The Journal of Mathematical Sociology*, 41(3), 155–171. [https://doi.org/10.1080/0022250X.2017.1335723](https://doi.org/10.1080/0022250X.2017.1335723)
 2. O'Connor, C. (2019). *The Origins of Unfairness: Social Categories and Cultural Evolution*. Oxford University Press.
