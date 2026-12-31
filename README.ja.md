@@ -8,13 +8,13 @@
 [![Julia 1.13+](https://img.shields.io/badge/Julia-1.13+-9558B2?style=flat-square&logo=julia&logoColor=white)](https://julialang.org/)
 [![code style: runic](https://img.shields.io/badge/code_style-%E1%9A%B1%E1%9A%A2%E1%9A%BE%E1%9B%81%E1%9A%B2-black)](https://github.com/fredrikekre/Runic.jl)
 
-GameTCAgentsBR.jl は、有限集団における二者間のゲームを繰り返すシミュレーションである。
-各エージェントは、相手の戦略を有限のメモリに記録し、相手のタイプ (集団) ごとに記録を分けて保持できる。
-エージェントはその記録を基に、次のゲームで最適な戦略を選択する。
+GameTCAgentsBR.jl は、有限集団で2人ゲームを繰り返すシミュレーションパッケージである。
+各エージェントは対戦相手の戦略を有限長の記憶に保持し、相手のタイプ (グループ) ごとに記憶を分けることもできる。
+次の対戦では、その記憶に対する最良反応を選ぶ。
 
 > [!NOTE]
-> この実装は、O'Connor (2017) のシミュレーションコードを大規模に汎用化し、拡張したものであり、同文献を参照されたい。
-> パッケージは任意の `PairGame` 利得行列を受け付ける。CLI デモ (`demo/run.jl`) は文献参照用にナッシュ要求ゲームの設定を使う。
+> 本パッケージは O'Connor (2017) のシミュレーションコードを汎用化・拡張したものである (詳細は同論文を参照)。
+> 任意の利得行列 (`PairGame`) を扱えるほか、先行研究の設定に対応するナッシュ要求ゲームの CLI デモ (`demo/run.jl`) を同梱している。
 
 ## シミュレーションの手順
 
@@ -39,7 +39,7 @@ run_batch (N 試行)                                        src/batch.jl
 
 ## セットアップ
 
-Julia 1.13+ が必要である。現時点ではこのパッケージはローカルにあり、このファイルがあるディレクトリからインストールする。
+Julia 1.13以降が必要である。リポジトリのルートディレクトリで環境をセットアップする。
 
 ```bash
 cd GameTCAgentsBR.jl
@@ -48,11 +48,11 @@ julia --project=. -e 'using Pkg; Pkg.instantiate()'
 
 ## 基本的な使い方
 
-このディレクトリで `julia --project=.` として Julia を起動し、以下のコードブロックを1つのセッションで上から順に実行する。
+リポジトリのルートで `julia --project=.` を起動し、以下のコードブロックを同じセッションで上から順に実行する。
 
-### 停止ステップの試行数
+### 停止ステップでの試行数
 
-`run_batch` は `num_initializations` 回の試行を行い、戦略ごとに、停止ステップの記憶にその戦略が含まれていた試行の数を数える。
+`run_batch` は `num_initializations` 回の試行を実行し、停止ステップの時点で各戦略が記憶に残っている試行の数を数える。
 
 ```julia
 using GameTCAgentsBR
@@ -73,8 +73,8 @@ settings = (
     memory_length_for_group_a = 10,
     memory_length_for_group_b = 10,
     common_memory_length = 20,
-    num_initializations = 100,
-    steps_per_initialization = 10_000,
+    num_initializations = 10_000,
+    steps_per_initialization = 50_000,
     random_seed = 42,
 )
 
@@ -85,29 +85,29 @@ println(results.a_remembers_a_trial_count)  # A 同士
 println(results.b_remembers_b_trial_count)  # B 同士
 ```
 
-各行は `game.labels` の順 (ここでは L, M, H) の試行数である。
-1試行が複数の戦略に数えられることがあるため、各行の合計は `num_initializations` を超えることがある。
-停止ステップで集団の変化が止まっているかどうかは調べない。
+各行は `game.labels` の順 (ここでは L, M, H) に試行数を並べたベクトルである。
+1回の試行で複数の戦略が記憶に残ることもあるため、各行の合計は `num_initializations` を超える場合がある。
+なお、停止ステップの時点で集団の変化が止まっているかどうかは判定しない。
 
-### 1試行の軌跡を追跡する
+### 1試行の追跡
 
-`track_callback` は `track_interval` ステップごとに呼ばれる。ここでは、A が B に対して次に出す戦略のシェアを表示する。
+`track_callback` は `track_interval` ステップごとに呼ばれる。ここでは、グループ A がグループ B に対して次に選ぶ戦略の割合を表示する。
 
 ```julia
 using Random
 
-config = SimConfig(; settings..., steps_per_initialization = 1_000)
+config = SimConfig(; settings..., steps_per_initialization = 10_000)
 rng = Xoshiro(42)
 function record(step, memory, config, population)
     shares = sample_strategy_shares(memory, config, population, rng; step)
     println(step, " ", shares.group_a_against_group_b)
 end
-run_simulation(config; track_callback = record, track_interval = 100)
+run_simulation(config; track_callback = record, track_interval = 1_000)
 ```
 
 ### ゲームの定義
 
-`U[i, j]` は、戦略 `i` が戦略 `j` に対して得る利得である。ラベルは表示にのみ使う。最後の2つの引数は、A と B がそれぞれ出せる戦略である。
+`U[i, j]` は、自分が戦略 `i`、相手が戦略 `j` を出したときの利得を表す。ラベルは表示用で、戦略を選ぶ計算には使わない。最後の2つの引数には、グループ A と B がそれぞれ出せる戦略の番号を指定する。
 
 B が H を出せない場合:
 
@@ -132,11 +132,11 @@ PairGame(
 )
 ```
 
-## エージェントのマッチングルールを操作する
+## マッチングルールの変更
 
-`MatchingRule` のサブタイプと、1ステップ分の組を返す `match_agents` のメソッドを定義する。
+マッチングの方法を変えるには、`MatchingRule` のサブタイプと、1ステップ分の対戦ペアを返す `match_agents` のメソッドを定義する。
 
-`Round` は1ステップで全員を組にする。人数が奇数なら、1人は遭遇しない。
+`Round` は1ステップで集団全員をペアにする。人数が奇数のときは1人が対戦から外れる。ここでは1ステップに50組が対戦するため、ステップ数を50分の1にして対戦の総数をそろえる。
 
 ```julia
 struct Round <: MatchingRule end
@@ -146,10 +146,10 @@ function GameTCAgentsBR.match_agents(::Round, _step, _memory, population, _confi
     return [(order[i], order[i + 1]) for i in 1:2:(length(order) - 1)]
 end
 
-results = run_batch(SimConfig(; settings..., matching = Round()))
+results = run_batch(SimConfig(; settings..., steps_per_initialization = 1_000, matching = Round()))
 ```
 
-`SameGroupBias` は、与えた確率で同じ集団から相手を選ぶ。
+`SameGroupBias` は、指定した確率で同じグループから対戦相手を選ぶ。
 
 ```julia
 struct SameGroupBias <: MatchingRule
@@ -168,11 +168,11 @@ end
 results = run_batch(SimConfig(; settings..., matching = SameGroupBias(0.8)))
 ```
 
-## エージェントの行動ルールを操作する
+## 行動ルールの変更
 
-エージェントは記憶への最良反応を出し、その記憶が空なら一様に引く。選ばれた戦略を置き換えるには、`StrategyOverride` のサブタイプと `override_strategies` のメソッドを定義する。返す戦略は、そのエージェントの集団が出せるものでなければならない。
+既定では、エージェントは記憶に対する最良反応を選び、参照する記憶が空のときは出せる戦略から一様ランダムに選ぶ。この選択を差し替えるには、`StrategyOverride` のサブタイプと `override_strategies` のメソッドを定義する。返す戦略は、そのエージェントのグループが出せる戦略でなければならない。
 
-`PlayMWhenEmpty` は、相手について読む記憶が空のとき M (`2`) を出す。空スロットは `-1` である。
+`PlayMWhenEmpty` は、その相手に対して参照する記憶が空のときに M (`2`) を出す。記憶の空スロットには `-1` が入っている。
 
 ```julia
 struct PlayMWhenEmpty <: StrategyOverride end
@@ -197,7 +197,7 @@ results = run_batch(SimConfig(; settings..., strategy_override = PlayMWhenEmpty(
 
 ## `demo/`
 
-`demo/run.jl` は、L が0.5から4.5のナッシュ要求ゲームを、エージェント20、5000ステップで実行する。`counts` は試行数を表示し、`traj` は1試行の途中のシェアを描く。
+`demo/run.jl` は、L を0.5から4.5まで変えたナッシュ要求ゲームを、エージェント20、5000ステップで実行する。`counts` は各戦略が記憶に現れた試行数を表示し、`traj` は1試行における戦略の割合の推移をプロットする。
 
 ```bash
 julia --project=demo demo/run.jl l45 counts

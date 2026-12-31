@@ -8,14 +8,13 @@
 [![Julia 1.13+](https://img.shields.io/badge/Julia-1.13+-9558B2?style=flat-square&logo=julia&logoColor=white)](https://julialang.org/)
 [![code style: runic](https://img.shields.io/badge/code_style-%E1%9A%B1%E1%9A%A2%E1%9A%BE%E1%9B%81%E1%9A%B2-black)](https://github.com/fredrikekre/Runic.jl)
 
-GameTCAgentsBR.jl is a simulation of repeated pairwise games in a finite population.
-Each agent records the opponent's strategy in a finite memory and can keep a separate
-record for each opponent type (group).
-From that record, the agent chooses an optimal strategy for the next game.
+GameTCAgentsBR.jl simulates repeated pairwise games in a finite population.
+Each agent records opponents' strategies in a finite memory and can keep separate memories for each opponent type (group).
+In each encounter, the agent plays a best response to that memory.
 
 > [!NOTE]
-> This implementation substantially generalizes and extends the simulation code of O'Connor (2017). See that paper.
-> The package accepts any `PairGame` payoff matrix. The CLI demo (`demo/run.jl`) uses a Nash demand configuration as a literature reference.
+> This package generalizes and extends the simulation code of O'Connor (2017); see that paper for background.
+> It accepts any `PairGame` payoff matrix and includes a CLI demo (`demo/run.jl`) of Nash demand games that correspond to settings in the literature.
 
 ## Simulation procedure
 
@@ -40,7 +39,7 @@ run_batch (N trials)                                      src/batch.jl
 
 ## Setup
 
-Julia 1.13 or later is required. This package is local for now; install it from the directory that contains this file.
+Julia 1.13 or later is required. Instantiate the environment from the repository root:
 
 ```bash
 cd GameTCAgentsBR.jl
@@ -49,11 +48,11 @@ julia --project=. -e 'using Pkg; Pkg.instantiate()'
 
 ## Basic use
 
-Start Julia in this directory with `julia --project=.` and run the code blocks below in order, in one session.
+Start Julia in the repository root with `julia --project=.` and run the code blocks below in order within a single session.
 
 ### Trial counts at the stopping step
 
-`run_batch` runs `num_initializations` trials and, for each strategy, counts the trials in which it is in memory at the stopping step.
+`run_batch` runs `num_initializations` trials and counts the trials in which each strategy is present in memory at the stopping step.
 
 ```julia
 using GameTCAgentsBR
@@ -74,8 +73,8 @@ settings = (
     memory_length_for_group_a = 10,
     memory_length_for_group_b = 10,
     common_memory_length = 20,
-    num_initializations = 100,
-    steps_per_initialization = 10_000,
+    num_initializations = 10_000,
+    steps_per_initialization = 50_000,
     random_seed = 42,
 )
 
@@ -86,29 +85,29 @@ println(results.a_remembers_a_trial_count)  # within A
 println(results.b_remembers_b_trial_count)  # within B
 ```
 
-Each line lists trial counts in the order of `game.labels` (here L, M, H).
-One trial can count toward more than one strategy, so a line can sum to more than `num_initializations`.
-Whether the population has stopped changing at the stopping step is not tested.
+Each line gives trial counts in the order of `game.labels` (here L, M, H).
+Because several strategies can remain in memory in a single trial, a line's total can exceed `num_initializations`.
+`run_batch` does not check whether the population has stopped changing by the stopping step.
 
 ### Track one trial
 
-`track_callback` is called every `track_interval` steps. Here it prints the shares of the strategies that A would play next against B.
+`track_callback` runs every `track_interval` steps. Here it prints the shares of the strategies that Group A would play next against Group B.
 
 ```julia
 using Random
 
-config = SimConfig(; settings..., steps_per_initialization = 1_000)
+config = SimConfig(; settings..., steps_per_initialization = 10_000)
 rng = Xoshiro(42)
 function record(step, memory, config, population)
     shares = sample_strategy_shares(memory, config, population, rng; step)
     println(step, " ", shares.group_a_against_group_b)
 end
-run_simulation(config; track_callback = record, track_interval = 100)
+run_simulation(config; track_callback = record, track_interval = 1_000)
 ```
 
 ### Game definitions
 
-`U[i, j]` is the payoff of strategy `i` against strategy `j`. The labels are for display only. The last two arguments list the strategies that A and B can play.
+`U[i, j]` is the payoff of a player who plays strategy `i` against strategy `j`. Labels are used only for display. The last two arguments specify which strategies Groups A and B can play.
 
 Here B cannot play H:
 
@@ -135,9 +134,9 @@ PairGame(
 
 ## Change the matching rule
 
-Define a subtype of `MatchingRule` and a method of `match_agents` that returns the pairs of one step.
+To customize matching, define a subtype of `MatchingRule` and a method of `match_agents` that returns the pairs for a single step.
 
-`Round` pairs the whole population in one step. When the number of agents is odd, one agent sits out.
+`Round` pairs the entire population in each step; if the population size is odd, one agent sits out. Here each step has 50 encounters, so the number of steps is divided by 50 to keep the total number of encounters the same:
 
 ```julia
 struct Round <: MatchingRule end
@@ -147,10 +146,10 @@ function GameTCAgentsBR.match_agents(::Round, _step, _memory, population, _confi
     return [(order[i], order[i + 1]) for i in 1:2:(length(order) - 1)]
 end
 
-results = run_batch(SimConfig(; settings..., matching = Round()))
+results = run_batch(SimConfig(; settings..., steps_per_initialization = 1_000, matching = Round()))
 ```
 
-`SameGroupBias` draws the partner from the same group with the given probability.
+`SameGroupBias` picks the opponent from the same group with a given probability:
 
 ```julia
 struct SameGroupBias <: MatchingRule
@@ -171,9 +170,9 @@ results = run_batch(SimConfig(; settings..., matching = SameGroupBias(0.8)))
 
 ## Change an agent's behavior rule
 
-An agent plays a best response to its memory, or a uniform draw when that memory is empty. To replace the chosen strategies, define a subtype of `StrategyOverride` and a method of `override_strategies`. Each returned strategy must be one that the agent's group can play.
+By default, an agent plays a best response to its memory, or chooses uniformly at random among its playable strategies when the relevant memory is empty. To override the chosen strategies, define a subtype of `StrategyOverride` and a method of `override_strategies`. Each returned strategy must be one that the agent's group can play.
 
-`PlayMWhenEmpty` plays M (`2`) when the memory read for that opponent is empty. An empty slot is `-1`.
+`PlayMWhenEmpty` plays M (`2`) whenever the memory that the agent reads for the current opponent is empty. Empty slots hold `-1`.
 
 ```julia
 struct PlayMWhenEmpty <: StrategyOverride end
@@ -198,7 +197,7 @@ results = run_batch(SimConfig(; settings..., strategy_override = PlayMWhenEmpty(
 
 ## `demo/`
 
-`demo/run.jl` runs Nash demand games with L from 0.5 to 4.5, for 20 agents and 5000 steps. `counts` prints the trial counts, and `traj` plots the shares during one trial.
+`demo/run.jl` runs Nash demand games (L from 0.5 to 4.5) with 20 agents and 5000 steps. `counts` prints trial counts, and `traj` plots strategy shares over a single trial.
 
 ```bash
 julia --project=demo demo/run.jl l45 counts
