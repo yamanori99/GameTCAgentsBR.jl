@@ -15,6 +15,13 @@ function _derive_trial_seeds(config::SimConfig, trial_seeds::Union{Nothing, Vect
                     "`trial_seeds = [101, 102, 103]` when `num_initializations = 3`",
             ),
         )
+        allunique(trial_seeds) ||
+            throw(
+            ArgumentError(
+                "run_batch: trial_seeds has duplicates; a repeated seed runs the same trial twice, " *
+                    "so seeds must be distinct",
+            ),
+        )
         return trial_seeds
     end
     config.random_seed === nothing &&
@@ -77,7 +84,7 @@ end
              track_with_population::Bool=false,
              on_trial_complete::Union{Function,Nothing}=nothing) -> NamedTuple
 
-Run one `run_simulation` per trial seed. Without `trial_seeds`, seeds are
+Run one `run_simulation` per trial seed. `trial_seeds` must be distinct. Without `trial_seeds`, seeds are
 derived from `Xoshiro(config.random_seed)`; `config.random_seed` must be set.
 
 `a_remembers_b_trial_count[i]` is how many trials ended with A remembering

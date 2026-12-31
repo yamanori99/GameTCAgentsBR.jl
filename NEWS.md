@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.4.1
+
+- **`run_batch`**: raises an `ArgumentError` when `trial_seeds` has duplicates.
+
 ## 0.4.0
 
 - **`run_simulation`**: best responses are computed again only when a memory they depend on changes. The same seed gives the same trial as in 0.3.0. Matching rules and strategy overrides may change `memory`, but not `population` or `config`. The `memory` they get holds wrapper arrays, not `Matrix{Int8}`. A write position out of range raises a `BoundsError`.

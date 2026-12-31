@@ -1,7 +1,6 @@
 # Implementation audit (branch test/implementation-audit). No source is changed here.
 # Checks: memory update (in-group / out-group, ring length, empty start), type conditioning
 # reading, best response by hand, pair selection, the two ends (r = 0 and r = 1), and seeds.
-# Known gaps are recorded as @test_broken.
 
 using GameTCAgentsBR: Agent, AgentPopulation, MemorySystem, NoOverride, OnePair,
     PairGame, SimConfig, StrategyOverride, _derive_trial_seeds, _push_memory!,
@@ -335,13 +334,7 @@ end
     @test length(unique(t.seed for t in a.trials)) == 30
     @test length(unique(hash(t.memory.group_b_memories) for t in a.trials)) > 1
 
-    # A duplicated trial seed silently gives two identical trials. Not rejected (gap).
+    # A duplicated trial seed would give two identical trials, so it is rejected.
     dup = audit_cfg(num_agents = 6, group_a_size = 2, num_initializations = 2, steps_per_initialization = 20, random_seed = 1)
-    rejected = try
-        run_batch(dup; trial_seeds = [5, 5])
-        false
-    catch
-        true
-    end
-    @test_broken rejected
+    @test_throws ArgumentError run_batch(dup; trial_seeds = [5, 5])
 end
