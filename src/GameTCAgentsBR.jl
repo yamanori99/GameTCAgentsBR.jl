@@ -10,11 +10,11 @@ See the README for complete examples.
 
 # Extended From
 
-This implementation builds upon the following works (in order of importance):
+This package generalizes and extends the model of O'Connor (2017),
+and builds on the other works below.
 
 1. O'Connor, C. (2017). The cultural Red King effect. The Journal of Mathematical Sociology, 41(3), 155–171.
    https://doi.org/10.1080/0022250X.2017.1335723
-   ** Primary code base (code provided by the author) **
 
 2. O'Connor, C. (2019). The Origins of Unfairness: Social Categories and Cultural Evolution.
    Oxford University Press. (Theoretical foundation)

@@ -13,7 +13,7 @@ GameTCAgentsBR.jl は、有限集団で2人ゲームを繰り返すシミュレ�
 次の対戦では、その記憶に対する最良反応を選ぶ。
 
 > [!NOTE]
-> 本パッケージは O'Connor (2017) のシミュレーションコードを汎用化・拡張したものである (詳細は同論文を参照)。
+> 本パッケージは O'Connor (2017) のモデルを一般化し、拡張したものである (詳細は同論文を参照)。
 > 任意の利得行列 (`PairGame`) を扱えるほか、先行研究の設定に対応するナッシュ要求ゲームの CLI デモ (`demo/run.jl`) を同梱している。
 
 ## シミュレーションの手順
@@ -348,6 +348,8 @@ julia --project=. -e 'using Pkg; Pkg.test()'
 ```
 
 ## 文献
+
+本パッケージを利用する場合は、以下の文献もあわせて引用してほしい。
 
 1. O'Connor, C. (2017). The cultural Red King effect. *The Journal of Mathematical Sociology*, 41(3), 155–171. [https://doi.org/10.1080/0022250X.2017.1335723](https://doi.org/10.1080/0022250X.2017.1335723)
 2. O'Connor, C. (2019). *The Origins of Unfairness: Social Categories and Cultural Evolution*. Oxford University Press.
