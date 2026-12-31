@@ -2,4 +2,5 @@
 
 ```@autodocs
 Modules = [GameTCAgentsBR]
+Private = false
 ```
