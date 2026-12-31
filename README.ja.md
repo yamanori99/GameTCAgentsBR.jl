@@ -333,7 +333,7 @@ println(results.b_remembers_b_trial_count)  # B 同士
 
 ## `demo/`
 
-`demo/run.jl` は、L を0.5から4.5まで変えたナッシュ要求ゲームを、エージェント20、5000ステップで実行する。`counts` は各戦略が記憶に現れた試行数を表示し、`traj` は1試行における戦略の割合の推移をプロットする。
+`demo/run.jl` は、L を0.5から4.5まで変えたナッシュ要求ゲームを、エージェント20、10,000ステップで実行する。`counts` は各戦略が記憶に現れた試行数を表示し、`traj` は1試行における戦略の割合の推移をプロットする。
 
 ```bash
 julia --project=demo demo/run.jl l45 counts
