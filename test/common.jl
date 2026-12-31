@@ -127,3 +127,13 @@ function override_strategies(rule::RecordPlays, s1, s2, _a1, _a2, _step, _mem, _
     push!(rule.plays, (s1, s2))
     return s1, s2
 end
+
+struct ShiftPosition <: StrategyOverride
+    memory::Symbol
+    by::Int
+end
+
+function override_strategies(rule::ShiftPosition, s1, s2, a1, _a2, _step, memory, _pop, _cfg)
+    getfield(memory, rule.memory)[a1.id] += rule.by
+    return s1, s2
+end

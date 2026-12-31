@@ -485,6 +485,7 @@ function _push_memory!(
         length::Int,
     )
     idx = index[agent_id]
+    1 <= idx <= length || throw(BoundsError(memories, (agent_id, idx)))   # a custom rule may have set idx
     @inbounds changed = memories[agent_id, idx] != strategy
     @inbounds memories[agent_id, idx] = strategy
     @inbounds index[agent_id] = idx == length ? 1 : idx + 1

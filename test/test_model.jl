@@ -636,6 +636,21 @@ end
         )
         @test plays[2:end] == [isodd(step) ? (3, 3) : (2, 2) for step in 1:99]
 
+        # Write positions out of range (by 1: forgets to wrap). In its own process, because Pkg.test forces bounds checks.
+        code = """
+        using GameTCAgentsBR
+        include($(repr(joinpath(@__DIR__, "common.jl"))))
+        for memory in (:group_a_idx, :group_b_idx, :common_idx), by in (1, -1, -2, 20)
+            try
+                run_simulation(test_sim_config(; strategy_override = ShiftPosition(memory, by)); seed = 1)
+            catch err
+                err isa BoundsError && continue
+            end
+            exit(1)
+        end
+        """
+        @test success(pipeline(`$(Base.julia_cmd()) --check-bounds=auto --project=$(Base.active_project()) -e $code`; stderr))
+
         no_seed = test_sim_config(num_agents = 4, group_a_size = 1, steps_per_initialization = 1)
         @test_throws ArgumentError run_simulation(no_seed)
         @test_throws ArgumentError run_simulation(no_seed; seed = nothing)
