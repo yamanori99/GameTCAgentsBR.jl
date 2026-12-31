@@ -621,6 +621,21 @@ end
         )
         @test plays[2:end] == [isodd(step) ? (3, 3) : (2, 2) for step in 1:99]
 
+        # So may a matching rule, before the choices of its step, and an override, after them. The override's own
+        # observation is one slot of ten, so it does not change the best responses.
+        empty!(plays)
+        run_simulation(
+            test_sim_config(; num_agents = 10, group_a_size = 3, matching = RewriteWhenMatching(), strategy_override = RecordPlays(plays));
+            seed = 1,
+        )
+        @test plays == [isodd(step) ? (3, 3) : (2, 2) for step in 1:100]
+        empty!(plays)
+        run_simulation(
+            test_sim_config(; num_agents = 10, group_a_size = 3, strategy_override = RewriteWhenOverriding(plays));
+            seed = 1,
+        )
+        @test plays[2:end] == [isodd(step) ? (3, 3) : (2, 2) for step in 1:99]
+
         no_seed = test_sim_config(num_agents = 4, group_a_size = 1, steps_per_initialization = 1)
         @test_throws ArgumentError run_simulation(no_seed)
         @test_throws ArgumentError run_simulation(no_seed; seed = nothing)

@@ -372,6 +372,20 @@ end
 # Empty memory slot
 const MEMORY_PLACEHOLDER = Int8(-1)
 
+# A memory array whose writes also mark the agent's best responses as not computed.
+struct TrackedArray{T, N, A <: AbstractArray{T, N}} <: AbstractArray{T, N}
+    data::A                      # the first index is the agent
+    num_optimal::Matrix{Int}
+end
+Base.size(a::TrackedArray) = size(a.data)
+Base.IndexStyle(::Type{<:TrackedArray}) = IndexLinear()
+Base.@propagate_inbounds Base.getindex(a::TrackedArray, i::Int) = a.data[i]
+Base.@propagate_inbounds function Base.setindex!(a::TrackedArray, value, i::Int)
+    a.data[i] = value
+    a.num_optimal[:, mod1(i, size(a.data, 1))] .= 0
+    return a
+end
+
 """
     MemorySystem
 
@@ -389,16 +403,18 @@ Each agent keeps three memories:
 - `group_a_idx::Vector{Int}`: Next write position for group_a_memories
 - `group_b_idx::Vector{Int}`: Next write position for group_b_memories
 - `common_idx::Vector{Int}`: Next write position for common_memories
+
+Matching rules and strategy overrides get the same memories through wrapper arrays that notice writes.
 """
-struct MemorySystem
-    group_a_memories::Matrix{Int8}
-    group_b_memories::Matrix{Int8}
-    common_memories::Matrix{Int8}
+struct MemorySystem{M <: AbstractMatrix{Int8}, V <: AbstractVector{Int}}
+    group_a_memories::M
+    group_b_memories::M
+    common_memories::M
 
     # Next write position in each memory
-    group_a_idx::Vector{Int}
-    group_b_idx::Vector{Int}
-    common_idx::Vector{Int}
+    group_a_idx::V
+    group_b_idx::V
+    common_idx::V
 
     function MemorySystem(config::SimConfig)
         (; num_agents, memory_length_for_group_a, memory_length_for_group_b, common_memory_length) = config
@@ -413,7 +429,7 @@ struct MemorySystem
         group_b_idx = ones(Int, num_agents)
         common_idx = ones(Int, num_agents)
 
-        return new(
+        return new{Matrix{Int8}, Vector{Int}}(
             group_a_memories,
             group_b_memories,
             common_memories,
@@ -421,6 +437,12 @@ struct MemorySystem
             group_b_idx,
             common_idx,
         )
+    end
+
+    # The same memories, with writes tracked
+    function MemorySystem(memory::MemorySystem, num_optimal::Matrix{Int})
+        arrays = map(name -> TrackedArray(getfield(memory, name), num_optimal), fieldnames(MemorySystem))
+        return new{typeof(arrays[1]), typeof(arrays[4])}(arrays...)
     end
 end
 
@@ -743,7 +765,7 @@ One finished trial.
 struct TrialResult
     seed::Int
     counts::StrategySlotCounts
-    memory::MemorySystem
+    memory::MemorySystem{Matrix{Int8}, Vector{Int}}
 end
 
 function _require_simulation_seed(seed::Union{Int, Nothing})
@@ -772,7 +794,7 @@ Random choices use a trial-local `Xoshiro(seed)`; the caller's default RNG is
 not modified.
 
 `track_callback` is `track_callback(step, memory, config, population)`.
-Matching rules and strategy overrides must not change `memory`.
+Matching rules and strategy overrides may change `memory`, but not `population` or `config`.
 """
 function run_simulation(
         config::SimConfig;
@@ -789,10 +811,11 @@ function run_simulation(
     initial_memory!(config.initial_memory, memory, population, config, rng)
 
     best = BestResponses(config)
+    tracked = MemorySystem(memory, best.num_optimal)
 
     # Run interactions
     for step in 1:config.steps_per_initialization
-        pairs = match_agents(config.matching, step, memory, population, config, rng)
+        pairs = match_agents(config.matching, step, tracked, population, config, rng)
         for (a1, a2) in pairs
             agent1 = population.agents[a1]
             agent2 = population.agents[a2]
@@ -807,7 +830,7 @@ function run_simulation(
                 agent1,
                 agent2,
                 step,
-                memory,
+                tracked,
                 population,
                 config,
             )
