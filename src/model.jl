@@ -452,7 +452,7 @@ Write one observed strategy into this agent's memory.
 
 `index[agent_id]` is the next slot to write, in `1:length`. After the write
 it advances by one and wraps to `1`. Once every slot has been written, the
-oldest strategy is overwritten first.
+oldest strategy is overwritten first. Returns whether the slot's content changed.
 """
 function _push_memory!(
         memories::Matrix{Int8},
@@ -462,9 +462,10 @@ function _push_memory!(
         length::Int,
     )
     idx = index[agent_id]
+    @inbounds changed = memories[agent_id, idx] != strategy
     @inbounds memories[agent_id, idx] = strategy
     @inbounds index[agent_id] = mod1(idx + 1, length)
-    return nothing
+    return changed
 end
 
 """
@@ -509,13 +510,31 @@ function determine_strategy(
         optimal_strategies::Vector{Int},
         rng::AbstractRNG,
     )
-    playable = agent.group == GROUP_A ? config.game.playable_A : config.game.playable_B
+    num_optimal, has_memory = _best_strategies!(optimal_strategies, payoffs, memory, agent, opponent.group, config)
+    # Draw one of the tied strategies, also when there is only one.
+    strategy = Int8(optimal_strategies[rand(rng, 1:num_optimal)])
+    return (strategy, num_optimal, has_memory)
+end
+
+"""
+Write the strategies tied for the best mean payoff to the start of `optimal_strategies`.
+Returns their number and whether the relevant memory had any observations.
+"""
+function _best_strategies!(
+        optimal_strategies::Vector{Int},
+        payoffs::Vector{Float64},
+        memory::MemorySystem,
+        agent::Agent,
+        opponent_group::Int8,
+        config::SimConfig,
+    )
+    playable = _playable_for(agent, config.game)
 
     # Type conditioning reads only the opponent's group memory. Otherwise both
     # group memories are read. Common memory is not a column of U.
     banks = if agent.uses_type_conditioning
         (
-            opponent.group == GROUP_A ?
+            opponent_group == GROUP_A ?
                 (@view memory.group_a_memories[agent.id, :]) :
                 (@view memory.group_b_memories[agent.id, :]),
         )
@@ -535,8 +554,8 @@ function determine_strategy(
     end
     # An empty sample means each playable strategy is equally likely.
     if !filled
-        strategy = Int8(playable[rand(rng, eachindex(playable))])
-        return (strategy, length(playable), false)
+        copyto!(optimal_strategies, playable)
+        return (length(playable), false)
     end
 
     fill!(payoffs, 0.0)
@@ -559,10 +578,40 @@ function determine_strategy(
             optimal_strategies[num_optimal] = s
         end
     end
-    # The first num_optimal entries are the tied strategies. Draw one of them.
-    strategy = Int8(optimal_strategies[rand(rng, 1:num_optimal)])
+    return (num_optimal, true)
+end
 
-    return (strategy, num_optimal, true)
+# The tied best strategies of each agent, kept until a memory they were computed from changes.
+# The ties are kept, not the choice, because every encounter draws among them.
+struct BestResponses
+    strategies::Array{Int8, 3}   # [rank, opponent group, agent]
+    num_optimal::Matrix{Int}     # [opponent group, agent]; 0 means not computed
+    payoffs::Vector{Float64}
+    optimal_strategies::Vector{Int}
+end
+
+function BestResponses(config::SimConfig)
+    n = num_strategies(config)
+    return BestResponses(
+        Array{Int8}(undef, n, 2, config.num_agents), zeros(Int, 2, config.num_agents), zeros(n), Vector{Int}(undef, n),
+    )
+end
+
+# Without type conditioning the opponent's group does not matter, so there is one entry.
+_response_column(agent::Agent, opponent_group::Int8) = agent.uses_type_conditioning ? Int(opponent_group) : 1
+
+"""The strategy `determine_strategy` would choose, with the same draw from `rng`."""
+function _choose_strategy!(best::BestResponses, memory, agent::Agent, opponent::Agent, config, rng::AbstractRNG)
+    column = _response_column(agent, opponent.group)
+    num_optimal = best.num_optimal[column, agent.id]
+    if num_optimal == 0
+        num_optimal, _ = _best_strategies!(best.optimal_strategies, best.payoffs, memory, agent, opponent.group, config)
+        for rank in 1:num_optimal
+            best.strategies[rank, column, agent.id] = best.optimal_strategies[rank]
+        end
+        best.num_optimal[column, agent.id] = num_optimal
+    end
+    return best.strategies[rand(rng, 1:num_optimal), column, agent.id]
 end
 
 """Add `U[s, j]` for each remembered strategy `j` and each playable `s`."""
@@ -723,6 +772,7 @@ Random choices use a trial-local `Xoshiro(seed)`; the caller's default RNG is
 not modified.
 
 `track_callback` is `track_callback(step, memory, config, population)`.
+Matching rules and strategy overrides must not change `memory`.
 """
 function run_simulation(
         config::SimConfig;
@@ -738,10 +788,7 @@ function run_simulation(
     memory = MemorySystem(config)
     initial_memory!(config.initial_memory, memory, population, config, rng)
 
-    # Pre-allocate working buffers (use max of both groups)
-    num_strategies_max = num_strategies(config)
-    payoffs = zeros(Float64, num_strategies_max)
-    optimal_strategies = Vector{Int}(undef, num_strategies_max)
+    best = BestResponses(config)
 
     # Run interactions
     for step in 1:config.steps_per_initialization
@@ -750,24 +797,8 @@ function run_simulation(
             agent1 = population.agents[a1]
             agent2 = population.agents[a2]
 
-            strategy1, _, _ = determine_strategy(
-                memory,
-                agent1,
-                agent2,
-                config,
-                payoffs,
-                optimal_strategies,
-                rng,
-            )
-            strategy2, _, _ = determine_strategy(
-                memory,
-                agent2,
-                agent1,
-                config,
-                payoffs,
-                optimal_strategies,
-                rng,
-            )
+            strategy1 = _choose_strategy!(best, memory, agent1, agent2, config, rng)
+            strategy2 = _choose_strategy!(best, memory, agent2, agent1, config, rng)
             # Optional replacement of the two chosen strategies. NoOverride leaves them unchanged.
             strategy1, strategy2 = override_strategies(
                 config.strategy_override,
@@ -784,13 +815,18 @@ function run_simulation(
             _assert_override_playable(agent2, strategy2, config.game)
 
             # Each agent records the opponent's strategy.
-            _record_observation!(memory, agent1.id, strategy2, agent2.group, config)
-            _record_observation!(memory, agent2.id, strategy1, agent1.group, config)
+            if _record_observation!(memory, agent1.id, strategy2, agent2.group, config)
+                best.num_optimal[_response_column(agent1, agent2.group), agent1.id] = 0
+            end
+            if _record_observation!(memory, agent2.id, strategy1, agent1.group, config)
+                best.num_optimal[_response_column(agent2, agent1.group), agent2.id] = 0
+            end
         end
 
         # Always pass population; callers that do not need it ignore the 4th argument.
         if track_callback !== nothing && step % track_interval == 0
             track_callback(step, memory, config, population)
+            fill!(best.num_optimal, 0)   # the callback may have changed the memory
         end
     end
 
@@ -802,7 +838,7 @@ end
 
 Write the opponent's strategy into the receiver's group memory and common memory.
 
-`strategy` is an index of `U`.
+`strategy` is an index of `U`. Returns whether the group memory changed.
 """
 function _record_observation!(
         mem::MemorySystem,
@@ -811,7 +847,7 @@ function _record_observation!(
         opponent_group::Int8,
         config::SimConfig,
     )
-    if opponent_group == GROUP_A
+    changed = if opponent_group == GROUP_A
         _push_memory!(
             mem.group_a_memories,
             mem.group_a_idx,
@@ -835,5 +871,5 @@ function _record_observation!(
         strategy,
         config.common_memory_length,
     )
-    return nothing
+    return changed
 end
